@@ -788,10 +788,12 @@ describe('shift starts away from the pump in the 9 am tracker', () => {
 		])
 			assert.ok(text.includes(sentence), sentence);
 		assert.ok(html.includes('data-approvals-total="3"'));
-		assert.ok(html.includes('3 shift starts wait</strong>'));
+		assert.ok(html.includes('3 employees started their shift away from the pump.</strong>'));
+		assert.ok(html.includes('To approve</th>') && html.includes('Waiting since</th>'));
+		assert.ok(text.includes('Plant managers must approve them. Until then they are not counted as present.'));
 		assert.ok(html.includes('No plant manager'));
 		// 2026-12-02 (CR-001): attendance comes first, the approvals block after it.
-		assert.ok(html.indexOf('Plant</th>') < html.indexOf('Shift starts away from the pump, waiting'));
+		assert.ok(html.indexOf('Plant</th>') < html.indexOf('Approval needed: started work away from the pump'));
 		assert.ok(html.includes('Mon, 28 Sept 2026') || html.includes('Mon, 28 Sep 2026'));
 	});
 

@@ -273,14 +273,14 @@ export function renderAttendanceDigest({
 		)
 		.join('');
 	const approvalsBlock = showApprovals
-		? `${GAP}<p ${HEAD}><strong>Shift starts away from the pump, waiting for approval</strong></p>
+		? `${GAP}<p ${HEAD}><strong>Approval needed: started work away from the pump</strong></p>
 			<p style="margin:0 0 10px;font-size:13px${waitingTotal ? `;color:${RED}` : ''}" data-approvals-total="${waitingTotal}">${
 				waitingTotal
-					? `<strong>${waitingTotal} ${waitingTotal === 1 ? 'shift start waits' : 'shift starts wait'}</strong> for the plant manager's approval. They are not counted until approved.`
+					? `<strong>${waitingTotal} ${waitingTotal === 1 ? 'employee started their' : 'employees started their'} shift away from the pump.</strong> ${waitingTotal === 1 ? 'The plant manager must approve this' : 'Plant managers must approve them'}. Until then ${waitingTotal === 1 ? 'this employee is' : 'they are'} not counted as present.`
 					: 'Nothing is waiting for approval.'
 			}</p>
 			<table ${TABLE}>
-				<tr><th ${TH}>Plant manager</th><th ${TH}>Plants</th><th ${RIGHT_TH}>Waiting</th><th ${TH}>Oldest</th></tr>
+				<tr><th ${TH}>Plant manager</th><th ${TH}>Plants</th><th ${RIGHT_TH}>To approve</th><th ${TH}>Waiting since</th></tr>
 				${approvalRows}
 			</table>`
 		: '';
@@ -310,7 +310,7 @@ export function renderAttendanceDigest({
 			<li><strong>MTD (month to date):</strong> the pump's total attendance from the 1st of this month till this day. A worker present on 3 days counts as 3.</li>
 			<li><strong>Pump days:</strong> the days pumps were Active or Idle this month. One pump for 3 days is 3 pump days.</li>
 			<li><strong>Missed day request:</strong> the pump asked for the day to be counted. The plant's business manager (or, where there is none, its plant manager) approves or rejects it from their email or in Face Attendance.</li>
-			<li><strong>Shift start away from the pump:</strong> the start photo was sent more than 100 m from the pump, or its location could not be checked. The plant manager approves or rejects it on the Approvals page in Face Attendance; it is not counted until approved. <strong>Waiting</strong> counts every start still waiting when this email was sent, whatever its day.</li>
+			<li><strong>Shift start away from the pump:</strong> the start photo was sent more than 100 m from the pump, or its location could not be checked. The plant manager approves or rejects it on the Approvals page in Face Attendance; it is not counted until approved. <strong>To approve</strong> counts every start still waiting when this email was sent, whatever its day.</li>
 			${hasGangs ? '<li><strong>Gangs:</strong> a gang is a crew recognised from faces that can move between pumps. Its number is the workers of that gang counted at that pump; a worker counts once a day.</li>' : ''}
 			<li>Only pumps that are Active or Idle are listed.</li>
 			<li>To correct a Start only or End only worker, open Attendance in Face Attendance.</li>
