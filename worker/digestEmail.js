@@ -261,7 +261,7 @@ export function renderAttendanceDigest({
 		)
 		.join('');
 	const approvalsBlock = showApprovals
-		? `<p style="margin:16px 0 6px"><strong>Shift starts away from the pump, waiting for approval</strong></p>
+		? `<p style="margin:36px 0 6px"><strong>Shift starts away from the pump, waiting for approval</strong></p>
 			<p style="margin:0 0 6px;font-size:13px${waitingTotal ? `;color:${RED}` : ''}" data-approvals-total="${waitingTotal}">${
 				waitingTotal
 					? `<strong>${waitingTotal} ${waitingTotal === 1 ? 'shift start waits' : 'shift starts wait'}</strong> for the plant manager's approval. They are not counted until approved.`
@@ -281,11 +281,11 @@ export function renderAttendanceDigest({
 			<tr><td ${TD}>Month to date</td>${monthCells}</tr>
 		</table>
 		${zeroLine}
-		${approvalsBlock}
 		<table cellspacing="0" style="border-collapse:collapse;margin-top:16px">
 			<tr><th ${TH}>Plant</th><th ${TH}>Pump</th><th ${TH}>Start</th><th ${TH}>End</th>${COUNT_HEADS}</tr>
 			${body}
 		</table>
+		${approvalsBlock}
 		<p style="margin:24px 0 6px"><strong>How to read this email</strong></p>
 		<ul style="margin:0;padding-left:20px;font-size:13px;line-height:1.5">
 			<li><strong>Full shift:</strong> the worker was in both the start and the end photo.</li>
