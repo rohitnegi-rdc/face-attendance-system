@@ -67,9 +67,21 @@ function istTime(value) {
 		.toLowerCase();
 }
 
-const TH = 'style="text-align:left;padding:5px 4px;border-bottom:2px solid #ccc;font-size:12px"';
-const TD = 'style="padding:5px 4px;border-bottom:1px solid #eee;font-size:13px"';
-const NUM = 'style="padding:5px 4px;border-bottom:1px solid #eee;font-size:13px;text-align:right"';
+// One look for every table (inline styles only, so Outlook and Gmail keep them): grey header row,
+// the same padding, text left, numbers right.
+const TH =
+	'style="text-align:left;padding:8px 5px;background:#f3f4f6;border-bottom:2px solid #ccc;font-size:12px;font-weight:bold"';
+const TD = 'style="padding:8px 5px;border-bottom:1px solid #eee;font-size:13px;text-align:left"';
+const NUM = 'style="padding:8px 5px;border-bottom:1px solid #eee;font-size:13px;text-align:right"';
+const TABLE = 'cellspacing="0" cellpadding="0" width="100%" style="border-collapse:collapse;width:100%"';
+// The one gap between sections (a spacer, not a margin: Outlook drops margins on tables).
+const GAP = '<div style="height:28px;line-height:28px;font-size:0">&nbsp;</div>';
+// Phone screens: Gmail and Apple Mail honour this and tighten the tables to fit; Outlook ignores it
+// and keeps the inline look, which fits a desktop.
+const PHONE_STYLE =
+	'<style>@media only screen and (max-width:480px){th,td{padding:6px 2px !important;font-size:11px !important}}</style>';
+// The heading of a section.
+const HEAD = 'style="margin:0 0 8px;font-size:15px"';
 const COUNT_HEADS = ['Full shift', 'Start only', 'End only', 'Workers', 'MTD']
 	.map((h) => `<th ${TH.replace('text-align:left', 'text-align:right')}>${h}</th>`)
 	.join('');
@@ -205,8 +217,8 @@ export function renderAttendanceDigest({
 						`<td ${TD} colspan="2"><strong>Regularised</strong> (missed day, approved)</td>${counts(p)}</tr>`
 					: p.workers
 						? `<tr>${plantCell}${pumpCell(p)}` +
-							`<td ${TD}>${p.start_at ? istTime(p.start_at) : '<strong>No start photo</strong>'}</td>` +
-							`<td ${TD}>${p.end_at ? istTime(p.end_at) : '<strong>No end photo</strong>'}</td>${counts(p)}</tr>`
+							`<td ${TD.replace('text-align:left','text-align:left;white-space:nowrap')}>${p.start_at ? istTime(p.start_at) : '<strong>No start photo</strong>'}</td>` +
+							`<td ${TD.replace('text-align:left','text-align:left')}>${p.end_at ? istTime(p.end_at) : '<strong>No end photo</strong>'}</td>${counts(p)}</tr>`
 						: `<tr ${RED_ROW}>${plantCell}${pumpCell(p)}` +
 							`<td ${TD} colspan="2"><strong>No attendance</strong></td>${counts(p, true)}</tr>`;
 		// The request line sits under its pump, on the pump row's background.
@@ -240,12 +252,12 @@ export function renderAttendanceDigest({
 	// One empty row between plants (the 9 columns of the pump table).
 	const body = areas
 		.flatMap((a) => a.plants.map(plantRows))
-		.join('<tr><td colspan="9" style="height:18px;padding:0">&nbsp;</td></tr>');
+		.join('<tr><td colspan="9" style="height:20px;padding:0;font-size:0;line-height:20px">&nbsp;</td></tr>');
 	const zero = areas
 		.flatMap((a) => a.plants.flatMap((pl) => pl.pumps))
 		.filter((p) => !p.workers && p.work_status !== 'idle').length;
 	const zeroLine = zero
-		? `<p style="color:${RED};margin:8px 0 0"><strong>${zero} ${zero === 1 ? 'pump' : 'pumps'} with no attendance</strong>, in red below.</p>`
+		? `<p style="color:${RED};margin:0 0 10px;font-size:13px"><strong>${zero} ${zero === 1 ? 'pump' : 'pumps'} with no attendance</strong>, in red below.</p>`
 		: '';
 	// Shift starts away from the pump still waiting, per plant manager, when the email goes out.
 	const waitingTotal = approvals.reduce((n, a) => n + a.waiting, 0);
@@ -261,33 +273,37 @@ export function renderAttendanceDigest({
 		)
 		.join('');
 	const approvalsBlock = showApprovals
-		? `<p style="margin:36px 0 6px"><strong>Shift starts away from the pump, waiting for approval</strong></p>
-			<p style="margin:0 0 6px;font-size:13px${waitingTotal ? `;color:${RED}` : ''}" data-approvals-total="${waitingTotal}">${
+		? `${GAP}<p ${HEAD}><strong>Shift starts away from the pump, waiting for approval</strong></p>
+			<p style="margin:0 0 10px;font-size:13px${waitingTotal ? `;color:${RED}` : ''}" data-approvals-total="${waitingTotal}">${
 				waitingTotal
 					? `<strong>${waitingTotal} ${waitingTotal === 1 ? 'shift start waits' : 'shift starts wait'}</strong> for the plant manager's approval. They are not counted until approved.`
 					: 'Nothing is waiting for approval.'
 			}</p>
-			<table cellspacing="0" style="border-collapse:collapse">
+			<table ${TABLE}>
 				<tr><th ${TH}>Plant manager</th><th ${TH}>Plants</th><th ${RIGHT_TH}>Waiting</th><th ${TH}>Oldest</th></tr>
 				${approvalRows}
 			</table>`
 		: '';
 	const html = `
-		<p>Hello,</p>
-		<p>Attendance in <strong>${escapeHtml(area)}</strong> for <strong>${date}</strong>:</p>
-		<table cellspacing="0" style="border-collapse:collapse">
+		${PHONE_STYLE}
+		<p style="margin:0 0 12px">Hello,</p>
+		<p style="margin:0 0 12px">Attendance in <strong>${escapeHtml(area)}</strong> for <strong>${date}</strong>:</p>
+		<table ${TABLE}>
 			<tr><th ${TH}></th>${summaryHeads}</tr>
 			<tr><td ${TD}>${date}</td>${dayCells}</tr>
 			<tr><td ${TD}>Month to date</td>${monthCells}</tr>
 		</table>
+		${GAP}
+		<p ${HEAD}><strong>Attendance by plant and pump</strong></p>
 		${zeroLine}
-		<table cellspacing="0" style="border-collapse:collapse;margin-top:16px">
+		<table ${TABLE}>
 			<tr><th ${TH}>Plant</th><th ${TH}>Pump</th><th ${TH}>Start</th><th ${TH}>End</th>${COUNT_HEADS}</tr>
 			${body}
 		</table>
 		${approvalsBlock}
-		<p style="margin:24px 0 6px"><strong>How to read this email</strong></p>
-		<ul style="margin:0;padding-left:20px;font-size:13px;line-height:1.5">
+		${GAP}
+		<p ${HEAD}><strong>How to read this email</strong></p>
+		<ul style="margin:0;padding-left:20px;font-size:13px;line-height:1.6">
 			<li><strong>Full shift:</strong> the worker was in both the start and the end photo.</li>
 			<li><strong>Start only / End only:</strong> the worker was in just one of the two photos.</li>
 			<li><strong>No attendance:</strong> the pump sent no photo, or no worker was counted in it.</li>

@@ -795,6 +795,25 @@ describe('shift starts away from the pump in the 9 am tracker', () => {
 		assert.ok(html.includes('Mon, 28 Sept 2026') || html.includes('Mon, 28 Sep 2026'));
 	});
 
+	test('one layout rhythm: every table the same, the same gap between sections (CR-001)', async () => {
+		await sendAttendanceDigests(db, quiet, testModeOff, AT_0930, send);
+		const [a] = mailFor(world.names.a);
+		const { html } = renderAttendanceDigest(a as any);
+		const tables = html.match(/<table [^>]*>/g) ?? [];
+		assert.ok(tables.length >= 2);
+		for (const t of tables) assert.ok(t.includes('width="100%"'), t);
+		// Every header cell carries the one header style; numbers are right-aligned.
+		const heads = html.match(/<th [^>]*>/g) ?? [];
+		assert.ok(heads.every((h) => h.includes('background:#f3f4f6')));
+		assert.ok(html.includes('Full shift</th>') && /text-align:right[^>]*>Full shift/.test(html));
+		// A spacer between the sections, not margins that Outlook drops: summary, attendance, notes.
+		const gaps = html.match(/height:28px;line-height:28px/g) ?? [];
+		assert.ok(gaps.length >= 2, `gaps: ${gaps.length}`);
+		// The only <style> is the phone media query; every look is also inline.
+		assert.equal((html.match(/<style/g) ?? []).length, 1);
+		assert.ok(html.includes('@media only screen and (max-width:480px)'));
+	});
+
 	test('an area without the location check and nothing waiting has no approvals table', async () => {
 		await sendAttendanceDigests(db, quiet, testModeOff, AT_0930, send);
 		const [b] = mailFor(world.names.b);
