@@ -30,9 +30,18 @@ const SHOTS = 'artifacts/deep-build/screenshots';
 
 const csvRows = (file: string): Record<string, string>[] =>
 	parse(fs.readFileSync(file, 'utf8'), { columns: true, skip_empty_lines: true, trim: true });
-const keralaPumpsInList = csvRows('db/migrations/027_pump_vendors.csv').filter(
-	(r) => r['Area Name'] === 'Kerala'
-);
+// The first list (027), the two pumps added later (058) and KOPR1PUMP (061, PR ENTERPRISES).
+const keralaPumpsInList = [
+	...csvRows('db/migrations/027_pump_vendors.csv'),
+	...csvRows('db/migrations/058_kerala_pumps.csv'),
+	{
+		'Area Name': 'Kerala',
+		'Plant Name': 'KER-Kochi 1 Edyar',
+		'PUMP Name': 'KOPR1PUMP',
+		'Vendor Name': 'PR ENTERPRISES',
+		'Pump Login Email': 'kopr1pump@pumps.rdc'
+	}
+].filter((r) => r['Area Name'] === 'Kerala');
 
 async function kerala() {
 	const { rows } = await db.query("SELECT id FROM areas WHERE name = 'Kerala'");
@@ -83,6 +92,12 @@ test('KER-01 every Kerala pump and vendor from the list signs in with the defaul
 		keralaPumpsInList.map((r) => r['Pump Login Email'].toLowerCase()).sort()
 	);
 	expect(pumps.filter((p) => p.status === 'disabled')).toEqual([]);
+	// KOPR1PUMP (061) sits under KER-Kochi 1 Edyar with vendor PR ENTERPRISES.
+	expect(pumps.find((p) => p.pump_code === 'KOPR1PUMP')).toMatchObject({
+		email: 'kopr1pump@pumps.rdc',
+		plant: 'KER-Kochi 1 Edyar',
+		vendor: 'PR ENTERPRISES'
+	});
 
 	for (const pump of pumps) {
 		const context = await anonymous();
@@ -142,7 +157,7 @@ test('KER-02 Kerala plant managers, business managers and the business head are 
 	expect(pmByPlant).toMatchObject({
 		'KER-Kochi 1 Edyar': 'sebastian.shine@rdc.in',
 		'KER-Kochi 2 Amb': 'asif.ta@rdc.in',
-		'KER-Kottayam': 'jithin.pk@rdc.in',
+		'KER-Kottayam': 'abhilash.nair@rdc.in', // 060 moved Kottayam to Abhilash M Nair
 		'KER-Kozikode': 'abhinand.kumar@rdc.in',
 		'KER-Thrissur 1': 'scion.cs@rdc.in',
 		'KER-Trivandrum 1': 'unnikrishnan.nair@rdc.in',
@@ -363,7 +378,7 @@ test('KER-04 the 9 am email for Kerala goes to admins, copies the BH and plant m
 			'pretheesh.sukumaran@rdc.in',
 			'sebastian.shine@rdc.in',
 			'asif.ta@rdc.in',
-			'jithin.pk@rdc.in',
+			'abhilash.nair@rdc.in',
 			'abhinand.kumar@rdc.in',
 			'scion.cs@rdc.in',
 			'unnikrishnan.nair@rdc.in',
