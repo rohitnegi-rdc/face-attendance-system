@@ -446,3 +446,43 @@ test('REG-18 a plant manager sees the same calendar for their own pumps only, wi
 		fullPage: true
 	});
 });
+
+test('REG-19 a late starter can regularise the days from the area launch up to their first day', async () => {
+	// Pump A launched the area twenty days ago. Pump B only began three days ago, in the same area.
+	const { pump: early, plantId } = await crewPump();
+	const late = await createPump(plantId);
+	const { rows } = await db.query(
+		`INSERT INTO persons (pump_id, display_seq, name)
+		 SELECT $1, n, 'Late ' || n FROM generate_series(1, 2) n RETURNING id`,
+		[late.id]
+	);
+	const crew = rows.map((r) => r.id as string);
+	await db.query(
+		`INSERT INTO pump_day_status (pump_id, day, status, set_by_role, set_by_id, set_by_name)
+		 VALUES ($1, $2, 'active', 'admin', $3, 'Regression')`,
+		[late.id, daysAgo(3), randomUUID()]
+	);
+	await addDay(
+		late.id,
+		daysAgo(2),
+		crew.map((id) => ({ id, start: true, end: true })),
+		'paired'
+	);
+	const phone = await login(late.email);
+
+	// Before the area launched nothing can be asked for. From the launch up to the pump's own
+	// first day it can, the approver decides. The day itself is not changed.
+	expect((await phone.get(`/api/pump/regularisation?day=${daysAgo(21)}`)).status()).toBe(409);
+	for (const ago of [20, 12, 4]) {
+		const cell = await calendarDay(phone, daysAgo(ago));
+		expect(cell.state, daysAgo(ago)).toBe('missed');
+		expect(cell.canApply, daysAgo(ago)).toBe(true);
+	}
+	const ask = await askFor(phone, daysAgo(12), crew);
+	expect(ask.status(), await ask.text()).toBe(200);
+	expect((await calendarDay(phone, daysAgo(12))).state).toBe('waiting');
+
+	// The launching pump is unchanged: a day before its own first attendance stays closed.
+	const first = await login(early.email);
+	expect((await first.get(`/api/pump/regularisation?day=${daysAgo(21)}`)).status()).toBe(409);
+});

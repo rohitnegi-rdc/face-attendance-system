@@ -47,6 +47,8 @@ export type CalendarMonth = {
 
 type DayRow = {
 	day: string;
+	// True for a day before this pump's own first day but on or after its Area's launch.
+	before_start: boolean;
 	pump_status: string | null;
 	rows_any: number;
 	people: number;
@@ -62,9 +64,41 @@ type DayRow = {
 	decided_at_label: string | null;
 };
 
-// $1 pump, $2 first day, $3 last day. `decided_at_label` is India time, written the way people read.
+// The first day this pump has a status or an attendance, and the first such day of any pump in its
+// Area (the Area launch). A pump that started late (set Active a week after the Area went live)
+// can ask for the days from the Area launch up to the day before its own first day: nobody could
+// have asked before, and the approver still decides each request. `pump_first` is null for a
+// pump with no status and no attendance at all, which has nothing to regularise yet.
+const WINDOW_SQL = `
+	WITH firsts AS (
+	  SELECT pu.id AS pump_id, pl.area_id,
+	         LEAST((SELECT min(day) FROM pump_day_status WHERE pump_id = pu.id),
+	               (SELECT min(session_date) FROM daily_person_attendance
+	                WHERE pump_id = pu.id AND regularisation_id IS NULL)) AS first_day
+	  FROM pumps pu JOIN plants pl ON pl.id = pu.plant_id
+	  WHERE pl.area_id = (SELECT p2.area_id FROM plants p2 JOIN pumps u2 ON u2.plant_id = p2.id WHERE u2.id = $1)
+	)
+	SELECT to_char(me.first_day, 'YYYY-MM-DD') AS pump_first,
+	       to_char((SELECT min(o.first_day) FROM firsts o WHERE o.area_id = me.area_id), 'YYYY-MM-DD')
+	         AS area_launch
+	FROM firsts me WHERE me.pump_id = $1`;
+
+type Window = { pumpFirst: string | null; areaLaunch: string | null };
+
+async function windowOf(db: Pool | PoolClient, pumpId: string): Promise<Window> {
+	const { rows } = await db.query<{ pump_first: string | null; area_launch: string | null }>(
+		WINDOW_SQL,
+		[pumpId]
+	);
+	return { pumpFirst: rows[0]?.pump_first ?? null, areaLaunch: rows[0]?.area_launch ?? null };
+}
+
+// $1 pump, $2 first day, $3 last day, $4 the pump's first day, $5 the Area launch.
+// `decided_at_label` is India time, written the way people read.
 const DAYS_SQL = `
 	SELECT to_char(d, 'YYYY-MM-DD') AS day,
+	       ($4::date IS NOT NULL AND $5::date IS NOT NULL
+	         AND d::date < $4::date AND d::date >= $5::date) AS before_start,
 	       st.status AS pump_status,
 	       COALESCE(c.rows_any, 0)::int AS rows_any,
 	       COALESCE(c.people, 0)::int AS people,
@@ -126,7 +160,9 @@ function classify(
 	if (row.open_shift) return none('open');
 	if (row.busy) return none('checking');
 
-	const worked = row.pump_status === 'active' || row.pump_status === 'idle';
+	// Before the pump's own first day there is no status, yet the Area was running: count it as a
+	// working day so the days it missed can be asked for.
+	const worked = row.pump_status === 'active' || row.pump_status === 'idle' || row.before_start;
 	const kind =
 		worked && row.halves > 0
 			? 'partial'
@@ -166,26 +202,22 @@ export async function dayInfo(
 	pumpId: string,
 	day: string
 ): Promise<CalendarDay> {
-	const { rows } = await db.query<DayRow>(DAYS_SQL, [pumpId, day, day]);
+	const w = await windowOf(db, pumpId);
+	const { rows } = await db.query<DayRow>(DAYS_SQL, [pumpId, day, day, w.pumpFirst, w.areaLaunch]);
 	return toDay(rows[0], todayIST());
 }
 
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
-// A month of one pump, from its first status or attendance up to this month. Null if out of range.
+// A month of one pump, from its Area launch (or its own first status or attendance) up to this
+// month. Null if out of range.
 export async function pumpMonth(pumpId: string, month: string): Promise<CalendarMonth | null> {
 	const match = MONTH.exec(month);
 	if (!match) return null;
 	const today = todayIST();
 	const maxMonth = today.slice(0, 7);
-	const { rows: first } = await pool.query<{ first_day: string | null }>(
-		`SELECT to_char(LEAST(
-		   (SELECT min(day) FROM pump_day_status WHERE pump_id = $1),
-		   (SELECT min(session_date) FROM daily_person_attendance WHERE pump_id = $1)
-		 ), 'YYYY-MM-DD') AS first_day`,
-		[pumpId]
-	);
-	const minMonth = first[0]?.first_day?.slice(0, 7) ?? maxMonth;
+	const w = await windowOf(pool, pumpId);
+	const minMonth = (w.areaLaunch ?? w.pumpFirst)?.slice(0, 7) ?? maxMonth;
 	if (month > maxMonth || month < minMonth) return null;
 	const year = Number(match[1]);
 	const number = Number(match[2]);
@@ -193,7 +225,9 @@ export async function pumpMonth(pumpId: string, month: string): Promise<Calendar
 	const { rows } = await pool.query<DayRow>(DAYS_SQL, [
 		pumpId,
 		`${month}-01`,
-		`${month}-${String(lastDay).padStart(2, '0')}`
+		`${month}-${String(lastDay).padStart(2, '0')}`,
+		w.pumpFirst,
+		w.areaLaunch
 	]);
 	return { month, minMonth, maxMonth, days: rows.map((row) => toDay(row, today)) };
 }
