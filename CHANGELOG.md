@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.0.4 - 2026-12-09
+- A pump that starts late in a month can ask for the early days of that
+  month (7 Dec start: 1 to 6 Dec). Never before the Area launch, never
+  into an earlier month. The approver still decides.
+- No database change. Deploy: rebuild and restart.
+
 ## v0.0.3 - 2026-12-05
 - New Kerala pump KOPR1PUMP at KER-Kochi 1 Edyar, vendor PR ENTERPRISES
   (created if missing). Login kopr1pump@pumps.rdc with the default pump
