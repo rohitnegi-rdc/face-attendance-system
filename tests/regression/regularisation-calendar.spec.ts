@@ -1,4 +1,4 @@
-// REG-11 to REG-18: the regularisation calendar. Pick a date and apply: a day with no photo (dark
+// REG-11 to REG-21: the regularisation calendar. Pick a date and apply: a day with no photo (dark
 // red) or a day where a worker has only a start or only an end (light red). Only workers still on
 // the pump with a real photo attendance there can be selected. Real app, database and worker;
 // emails are log lines.
@@ -447,42 +447,97 @@ test('REG-18 a plant manager sees the same calendar for their own pumps only, wi
 	});
 });
 
-test('REG-19 a late starter can regularise the days from the area launch up to their first day', async () => {
-	// Pump A launched the area twenty days ago. Pump B only began three days ago, in the same area.
-	const { pump: early, plantId } = await crewPump();
-	const late = await createPump(plantId);
+// Late starters. Dates are fixed days of the last two whole months, so the tests do not depend on
+// where in the month today falls.
+function monthDay(monthsBack: number, d: number) {
+	const [y, m] = todayIST().split('-').map(Number);
+	return new Date(Date.UTC(y, m - 1 - monthsBack, d)).toISOString().slice(0, 10);
+}
+
+// A pump of a given area whose first day is `first`: two workers, both counted on that day.
+async function lateStarter(plantId: string, first: string) {
+	const pump = await createPump(plantId);
 	const { rows } = await db.query(
 		`INSERT INTO persons (pump_id, display_seq, name)
 		 SELECT $1, n, 'Late ' || n FROM generate_series(1, 2) n RETURNING id`,
-		[late.id]
+		[pump.id]
 	);
 	const crew = rows.map((r) => r.id as string);
-	await db.query(
-		`INSERT INTO pump_day_status (pump_id, day, status, set_by_role, set_by_id, set_by_name)
-		 VALUES ($1, $2, 'active', 'admin', $3, 'Regression')`,
-		[late.id, daysAgo(3), randomUUID()]
-	);
 	await addDay(
-		late.id,
-		daysAgo(2),
+		pump.id,
+		first,
 		crew.map((id) => ({ id, start: true, end: true })),
 		'paired'
 	);
-	const phone = await login(late.email);
+	return { pump, crew, phone: await login(pump.email) };
+}
+
+// The area launches on `launch` (its first pump's first day).
+async function areaLaunchedOn(launch: string) {
+	const { plantId } = await createArea();
+	const early = await lateStarter(plantId, launch);
+	return { plantId, early };
+}
+
+test('REG-19 a late starter can regularise from the area launch up to their first day', async () => {
+	// The area launches on the 5th of last month. Another pump only begins on the 20th.
+	const { plantId, early } = await areaLaunchedOn(monthDay(1, 5));
+	const late = await lateStarter(plantId, monthDay(1, 20));
 
 	// Before the area launched nothing can be asked for. From the launch up to the pump's own
-	// first day it can, the approver decides. The day itself is not changed.
-	expect((await phone.get(`/api/pump/regularisation?day=${daysAgo(21)}`)).status()).toBe(409);
-	for (const ago of [20, 12, 4]) {
-		const cell = await calendarDay(phone, daysAgo(ago));
-		expect(cell.state, daysAgo(ago)).toBe('missed');
-		expect(cell.canApply, daysAgo(ago)).toBe(true);
+	// first day it can: the approver decides. The first day itself is not changed.
+	expect((await late.phone.get(`/api/pump/regularisation?day=${monthDay(1, 4)}`)).status()).toBe(
+		409
+	);
+	for (const d of [5, 12, 19]) {
+		const cell = await calendarDay(late.phone, monthDay(1, d));
+		expect(cell.state, monthDay(1, d)).toBe('missed');
+		expect(cell.canApply, monthDay(1, d)).toBe(true);
 	}
-	const ask = await askFor(phone, daysAgo(12), crew);
+	const ask = await askFor(late.phone, monthDay(1, 12), late.crew);
 	expect(ask.status(), await ask.text()).toBe(200);
-	expect((await calendarDay(phone, daysAgo(12))).state).toBe('waiting');
+	expect((await calendarDay(late.phone, monthDay(1, 12))).state).toBe('waiting');
 
 	// The launching pump is unchanged: a day before its own first attendance stays closed.
-	const first = await login(early.email);
-	expect((await first.get(`/api/pump/regularisation?day=${daysAgo(21)}`)).status()).toBe(409);
+	expect((await early.phone.get(`/api/pump/regularisation?day=${monthDay(1, 4)}`)).status()).toBe(
+		409
+	);
+});
+
+test('REG-20 a first day in a later month does not reach back into the previous month', async () => {
+	// The area launched in the month before last; this pump only begins on the 20th of last month.
+	const { plantId } = await areaLaunchedOn(monthDay(2, 10));
+	const late = await lateStarter(plantId, monthDay(1, 20));
+
+	for (const d of [1, 10, 19]) {
+		const cell = await calendarDay(late.phone, monthDay(1, d));
+		expect(cell.state, monthDay(1, d)).toBe('missed');
+		expect(cell.canApply, monthDay(1, d)).toBe(true);
+	}
+	// The last day of the month before is open to the area but not to this pump.
+	for (const day of [monthDay(1, 0), monthDay(2, 25)]) {
+		expect((await late.phone.get(`/api/pump/regularisation?day=${day}`)).status(), day).toBe(409);
+	}
+});
+
+test('REG-21 approving one day leaves the earlier days open', async () => {
+	const { plantId } = await areaLaunchedOn(monthDay(1, 5));
+	const late = await lateStarter(plantId, monthDay(1, 20));
+	const { admin } = await adminLogin();
+
+	const ask = await askFor(late.phone, monthDay(1, 12), late.crew);
+	expect(ask.status(), await ask.text()).toBe(200);
+	const id = (await ask.json()).id;
+	const decided = await action(admin, '/admin/regularisations?/decide', {
+		id,
+		decision: 'approve'
+	});
+	expect(decided.type, JSON.stringify(decided)).toBe('success');
+
+	expect((await calendarDay(late.phone, monthDay(1, 12))).state).toBe('regularised');
+	for (const d of [5, 6, 11]) {
+		const cell = await calendarDay(late.phone, monthDay(1, d));
+		expect(cell.state, monthDay(1, d)).toBe('missed');
+		expect(cell.canApply, monthDay(1, d)).toBe(true);
+	}
 });

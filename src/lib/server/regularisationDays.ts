@@ -64,11 +64,11 @@ type DayRow = {
 	decided_at_label: string | null;
 };
 
-// The first day this pump has a status or an attendance, and the first such day of any pump in its
-// Area (the Area launch). A pump that started late (set Active a week after the Area went live)
-// can ask for the days from the Area launch up to the day before its own first day: nobody could
-// have asked before, and the approver still decides each request. `pump_first` is null for a
-// pump with no status and no attendance at all, which has nothing to regularise yet.
+// The first day this pump has a status or a photo attendance, and the first such day of any pump in
+// its Area (the Area launch). A pump that started late (set Active after the Area went live) can
+// ask for the days from the 1st of the month of its own first day, never before the Area launch,
+// up to the day before its own first day: nobody could have asked before, and the approver still
+// decides each request. `pump_first` is null for a pump with nothing yet to regularise.
 const WINDOW_SQL = `
 	WITH firsts AS (
 	  SELECT pu.id AS pump_id, pl.area_id,
@@ -83,17 +83,24 @@ const WINDOW_SQL = `
 	         AS area_launch
 	FROM firsts me WHERE me.pump_id = $1`;
 
-type Window = { pumpFirst: string | null; areaLaunch: string | null };
+// `windowStart` is the first day this pump may still ask for: the 1st of the month of its own first
+// day, but never before the Area launch. A first day in a later month does not reach back into the
+// previous month. Null for a pump with no first day.
+type Window = { pumpFirst: string | null; windowStart: string | null };
 
 async function windowOf(db: Pool | PoolClient, pumpId: string): Promise<Window> {
 	const { rows } = await db.query<{ pump_first: string | null; area_launch: string | null }>(
 		WINDOW_SQL,
 		[pumpId]
 	);
-	return { pumpFirst: rows[0]?.pump_first ?? null, areaLaunch: rows[0]?.area_launch ?? null };
+	const pumpFirst = rows[0]?.pump_first ?? null;
+	const launch = rows[0]?.area_launch ?? null;
+	if (!pumpFirst) return { pumpFirst: null, windowStart: null };
+	const monthStart = `${pumpFirst.slice(0, 7)}-01`;
+	return { pumpFirst, windowStart: launch && launch > monthStart ? launch : monthStart };
 }
 
-// $1 pump, $2 first day, $3 last day, $4 the pump's first day, $5 the Area launch.
+// $1 pump, $2 first day, $3 last day, $4 the pump's first day, $5 the first day it may ask for.
 // `decided_at_label` is India time, written the way people read.
 const DAYS_SQL = `
 	SELECT to_char(d, 'YYYY-MM-DD') AS day,
@@ -203,21 +210,21 @@ export async function dayInfo(
 	day: string
 ): Promise<CalendarDay> {
 	const w = await windowOf(db, pumpId);
-	const { rows } = await db.query<DayRow>(DAYS_SQL, [pumpId, day, day, w.pumpFirst, w.areaLaunch]);
+	const { rows } = await db.query<DayRow>(DAYS_SQL, [pumpId, day, day, w.pumpFirst, w.windowStart]);
 	return toDay(rows[0], todayIST());
 }
 
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
-// A month of one pump, from its Area launch (or its own first status or attendance) up to this
-// month. Null if out of range.
+// A month of one pump, from the first day it may ask for (the 1st of the month of its own first
+// day, never before the Area launch) up to this month. Null if out of range.
 export async function pumpMonth(pumpId: string, month: string): Promise<CalendarMonth | null> {
 	const match = MONTH.exec(month);
 	if (!match) return null;
 	const today = todayIST();
 	const maxMonth = today.slice(0, 7);
 	const w = await windowOf(pool, pumpId);
-	const minMonth = (w.areaLaunch ?? w.pumpFirst)?.slice(0, 7) ?? maxMonth;
+	const minMonth = w.windowStart?.slice(0, 7) ?? maxMonth;
 	if (month > maxMonth || month < minMonth) return null;
 	const year = Number(match[1]);
 	const number = Number(match[2]);
@@ -227,7 +234,7 @@ export async function pumpMonth(pumpId: string, month: string): Promise<Calendar
 		`${month}-01`,
 		`${month}-${String(lastDay).padStart(2, '0')}`,
 		w.pumpFirst,
-		w.areaLaunch
+		w.windowStart
 	]);
 	return { month, minMonth, maxMonth, days: rows.map((row) => toDay(row, today)) };
 }
