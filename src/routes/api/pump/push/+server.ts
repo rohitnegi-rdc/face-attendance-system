@@ -17,6 +17,8 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 export const POST: RequestHandler = async ({ locals, request }) => {
 	const pump = pumpId(locals);
 	if (!pump) return json({ error: 'Forbidden' }, { status: 403 });
+	// An admin testing as this pump (Users page) is not the pump's phone.
+	if (locals.user?.actingAdmin) return json({ ok: true, saved: false });
 	const body = await request.json().catch(() => null);
 	const p256dh = body?.keys?.p256dh;
 	const auth = body?.keys?.auth;

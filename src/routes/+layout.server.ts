@@ -8,6 +8,8 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 					role: locals.user.role,
 					email: locals.user.email
 				}
-			: null
+			: null,
+		// An admin testing as this login (Users page, src/lib/server/users.ts): every page says so.
+		acting: locals.user?.actingAdmin ? { admin: locals.user.actingAdmin.email } : null
 	};
 };

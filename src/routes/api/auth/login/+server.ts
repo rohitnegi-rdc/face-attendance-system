@@ -1,7 +1,13 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { SESSION_SECONDS, setSessionCookie } from '$lib/server/cookies';
-import { DEFAULT_PASSWORD, findAccountByEmail, checkPassword, signToken } from '$lib/server/auth';
+import {
+	DEFAULT_PASSWORD,
+	findAccountByEmail,
+	checkPassword,
+	recordSignIn,
+	signToken
+} from '$lib/server/auth';
 import { logger } from '$lib/server/log';
 
 export const POST: RequestHandler = async ({ request, cookies }) => {
@@ -46,6 +52,7 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 	);
 	setSessionCookie(cookies, request, token, mustChangePassword ? 15 * 60 : SESSION_SECONDS);
 
+	await recordSignIn(account.role, account.id);
 	logger.info({ email, role: account.role }, 'login success');
 	return json({ role: account.role, id: account.id, email: account.email, mustChangePassword });
 };

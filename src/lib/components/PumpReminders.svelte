@@ -6,6 +6,7 @@
 	// re-saves its subscription quietly on every visit, no card. Decisions: $lib/pushReminders.
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import BellRing from '@lucide/svelte/icons/bell-ring';
 	import X from '@lucide/svelte/icons/x';
 	import { t } from '$lib/pumpLang.svelte';
@@ -80,6 +81,9 @@
 	}
 
 	onMount(() => {
+		// An admin testing as this pump (Users page): never ask, never save this browser as the
+		// pump's phone, or the pump's reminders would go to the admin.
+		if (page.data.acting) return;
 		const supported =
 			'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 		const phone = {

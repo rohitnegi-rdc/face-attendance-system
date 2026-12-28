@@ -1,7 +1,7 @@
 import { resolve } from '$app/paths';
 import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { signLinkSession } from '$lib/server/auth';
+import { recordSignIn, signLinkSession } from '$lib/server/auth';
 import { LINK_SESSION_SECONDS, setSessionCookie } from '$lib/server/cookies';
 import { logger } from '$lib/server/log';
 import { pumpFromLink } from '$lib/server/pumpLinks';
@@ -29,6 +29,7 @@ export const load: PageServerLoad = async ({ params, cookies, request, locals })
 		linkId: pump.link_id
 	});
 	setSessionCookie(cookies, request, token, LINK_SESSION_SECONDS);
+	await recordSignIn('pump', pump.id);
 	logger.info({ pumpId: pump.id, linkId: pump.link_id }, 'pump signed in with link');
 	redirect(303, resolve('/pump'));
 };

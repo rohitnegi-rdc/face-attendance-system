@@ -60,7 +60,9 @@
 		event.preventDefault();
 		try {
 			const response = await fetch(resolve('/api/auth/logout'), { method: 'POST' });
-			if (response.ok) window.location.assign(resolve('/login'));
+			// The login page, or the Users page for an admin who was testing as this pump.
+			if (response.ok)
+				window.location.assign(response.redirected ? response.url : resolve('/login'));
 			else toastIfServerError(response);
 		} catch {
 			toastConnectionLost();

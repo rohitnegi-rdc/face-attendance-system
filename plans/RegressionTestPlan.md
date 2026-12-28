@@ -525,6 +525,11 @@ Areas with `location_check_enabled` (Mumbai first) compare the operator's phone 
 | OPL-04 | Unclear face, removed operator | A close call asks same or different; a removed operator comes back as the same record; all audited | 1 | P1 | Covered |
 | OPL-05 | Operator sends from another pump | Flagged first on the new pump's manager's list, moved with one tap (390) | 1 | P1 | Covered |
 | OPL-06 | Operators page | Add, question with both photos, change pump, name, remove at 390; admin list at 1280; a monitor without plants is sent to Attendance | 1 | P1 | Covered |
+| USR-01 | Users page | Every login with role, plant and Area, password state (Default password, Own password) and last sign-in; filters by role, Area and default password; no password ever shown (390) | 1 | P1 | Covered |
+| USR-02 | Sign in as a pump | Opens the pump screen with the testing bar and the pump header visible, admin pages refused (403), audited sign_in_as, pump last sign-in untouched, Back to admin returns, again as often as needed (390) | 1 | P1 | Covered |
+| USR-03 | Sign in as a plant manager | Their home with the testing bar; Sign out goes back to the admin Users page (390) | 1 | P1 | Covered |
+| USR-04 | Who can sign in as | Never as an admin or a disabled login; a pump gets 403; nothing audited | 1 | P1 | Covered |
+| USR-05 | Testing never takes the pump phone | A push subscription sent while testing as a pump is not saved | 1 | P1 | Covered |
 
 ### ACC: model accuracy (Tier 3, existing gate)
 

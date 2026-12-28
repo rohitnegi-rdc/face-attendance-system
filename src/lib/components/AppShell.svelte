@@ -29,6 +29,7 @@
 	import BriefcaseBusiness from '@lucide/svelte/icons/briefcase-business';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import HardHat from '@lucide/svelte/icons/hard-hat';
+	import KeyRound from '@lucide/svelte/icons/key-round';
 	import { toastConnectionLost, toastIfServerError } from '$lib/toast.svelte';
 	import RdcLogo from '$lib/components/RdcLogo.svelte';
 
@@ -107,7 +108,9 @@
 		event.preventDefault();
 		try {
 			const response = await fetch(resolve('/api/auth/logout'), { method: 'POST' });
-			if (response.ok) window.location.assign(resolve('/login'));
+			// The login page, or the Users page for an admin who was testing as this login.
+			if (response.ok)
+				window.location.assign(response.redirected ? response.url : resolve('/login'));
 			else toastIfServerError(response);
 		} catch {
 			toastConnectionLost();
@@ -161,6 +164,7 @@
 		{ href: resolve('/admin/flagged-guests'), label: 'Guest review', icon: ScanFace },
 		{ href: resolve('/admin/merge-candidates'), label: 'Merge review', icon: UsersRound },
 		{ href: resolve('/admin/photo-backups'), label: 'Kept photos', icon: ImageOff },
+		{ href: resolve('/admin/users'), label: 'Users', icon: KeyRound },
 		{ href: resolve('/admin/vendors'), label: 'Vendors', icon: Building2 },
 		{ href: resolve('/admin/plant-managers'), label: 'Plant managers', icon: Building2 },
 		{ href: resolve('/admin/monitors'), label: 'Monitors', icon: Eye },

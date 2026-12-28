@@ -19,6 +19,9 @@ export interface AuthToken {
 	mustChangePassword?: boolean;
 	// Signed in with this pump link (pumpLinks.ts): revoking the link ends the session.
 	linkId?: string;
+	// An admin testing as this login from the Users page (src/lib/server/users.ts). The admin's own
+	// session waits in the admin_return cookie; Back to admin or Log out restores it.
+	actingAdmin?: { id: string; email: string };
 }
 
 export function signToken(
@@ -93,4 +96,20 @@ export async function findAccountByEmail(email: string): Promise<{
 	if (pump) return { role: 'pump', ...pump };
 
 	return null;
+}
+
+const LOGIN_TABLES: Record<Role, string> = {
+	admin: 'admins',
+	vendor: 'vendors',
+	'plant-manager': 'plant_managers',
+	pump: 'pumps'
+};
+
+// When the login last signed in (migration 063), shown on the admin Users page. Called by every way
+// of signing in (password, Google, pump link), never by an admin's Sign in as. A failure here never
+// stops the sign-in.
+export async function recordSignIn(role: Role, id: string) {
+	await queryOne(`UPDATE ${LOGIN_TABLES[role]} SET last_login_at = now() WHERE id = $1`, [id]).catch(
+		() => {}
+	);
 }

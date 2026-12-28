@@ -3,7 +3,7 @@ import { redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import type { RequestHandler } from './$types';
 import { COOKIE_PATH } from '$lib/server/cookies';
-import { findAccountByEmail, signToken } from '$lib/server/auth';
+import { findAccountByEmail, recordSignIn, signToken } from '$lib/server/auth';
 import { logger } from '$lib/server/log';
 import {
 	createGoogleOAuthClient,
@@ -81,6 +81,7 @@ export const GET: RequestHandler = async ({ url, cookies, request }) => {
 			secure: isHttps,
 			maxAge: mustChangePassword ? 15 * 60 : 60 * 60 * 24 * 7
 		});
+		await recordSignIn(account.role, account.id);
 		logger.info({ email, role: account.role }, 'Google OAuth login success');
 		throw redirect(303, resolve(mustChangePassword ? '/change-password' : `/${account.role}`));
 	} catch (error) {
