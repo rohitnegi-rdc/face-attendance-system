@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.0.6 - 2026-12-28
+- Admin Users tab: every login with role, plant, Area, password state
+  (never the password itself) and last sign-in, filtered by role, Area
+  and default password. Reset password and Sign in as on each login, with
+  a testing bar and Back to admin. Audited.
+- Migration 063 (two columns per login table, kept by a trigger).
+
 ## v0.0.5 - 2026-12-28
 - New Operators page for admins and plant managers: each pump's operator
   as a photo card. Filled by itself from the operator photos (3 shifts in
