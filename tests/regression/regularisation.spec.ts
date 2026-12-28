@@ -478,7 +478,8 @@ async function workerLines(texts: string[]) {
 	return [...(await logLines('worker-1', texts, 0)), ...(await logLines('worker-2', texts, 0))];
 }
 
-test('REG-07 the worker reminds the business manager after 24 hours and the admins after 48', async () => {
+test('REG-07 the worker reminds the business manager after 24 hours, then every 3 days while pending, and the admins once after 48', async () => {
+	test.setTimeout(90_000);
 	const { pump, plantId, workers } = await missedPump();
 	const bm = await businessManager(plantId);
 	const adminUser = await createAdmin();
@@ -508,6 +509,34 @@ test('REG-07 the worker reminds the business manager after 24 hours and the admi
 	// Each is sent once.
 	await new Promise((r) => setTimeout(r, 2500));
 	expect(await mails('reminder')).toHaveLength(1);
+	const escalations = (await mails('escalation')).length;
+
+	// The business manager again 3 days after the last reminder, not before; the admins not again.
+	const lastSent = (ago: string) =>
+		db.query(
+			`UPDATE regularisations SET requested_at = now() - interval '4 days 1 hour',
+			        reminded_at = now() - $2::interval, escalated_at = now() - $2::interval
+			 WHERE id = $1`,
+			[id, ago]
+		);
+	await lastSent('71 hours');
+	await new Promise((r) => setTimeout(r, 2500));
+	expect(await mails('reminder')).toHaveLength(1);
+	await lastSent('73 hours');
+	await expect.poll(async () => (await mails('reminder')).length, { timeout: 15_000 }).toBe(2);
+	expect((await mails('reminder')).every((l) => l.to === bm.email)).toBe(true);
+	await new Promise((r) => setTimeout(r, 2500));
+	expect(await mails('reminder')).toHaveLength(2);
+	expect(await mails('escalation')).toHaveLength(escalations);
+
+	// No longer pending: no more reminders.
+	await db.query(
+		`UPDATE regularisations SET status = 'cancelled', reminded_at = now() - interval '4 days'
+		 WHERE id = $1`,
+		[id]
+	);
+	await new Promise((r) => setTimeout(r, 2500));
+	expect(await mails('reminder')).toHaveLength(2);
 });
 
 test('REG-08 a pump phone with notifications on is reminded once a day of its missed days', async () => {

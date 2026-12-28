@@ -941,8 +941,8 @@ async function loop() {
 	).unref();
 
 	// Regularisations (worker/regularisationEmail.js, worker/regularisationPush.js): a reminder email
-	// 24 hours after a request, the admins after 48, and once a day a push to a pump phone that has a
-	// missed day it has not asked about.
+	// 24 hours after a request and every 3 days while it is pending, the admins once after 48, and
+	// once a day a push to a pump phone that has a missed day it has not asked about.
 	const regularisationSweep = () =>
 		Promise.all([
 			sendRegularisationReminders(pool, log, testModeOn, sendRegularisationEmail),

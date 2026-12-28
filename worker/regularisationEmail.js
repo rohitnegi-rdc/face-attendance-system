@@ -160,6 +160,9 @@ export async function regularisationApprovers(db, facts, toAdmins = false) {
 	return rows.filter((r) => hasMailbox(r.email)).map((r) => ({ ...r, role: 'a' }));
 }
 
+// A pending request is reminded again this many days after its last reminder.
+const REMIND_EVERY_DAYS = 3;
+
 /** @type {Record<string, string>} */
 const KIND_SUBJECT = {
 	request: 'Regularisation',
@@ -205,9 +208,14 @@ export function renderRegularisationEmail(facts, kind, openUrl) {
 		['This month', `${ordinal(facts.month_count)} regularisation for this pump`],
 		['Last photo before', facts.last_photo_day ? dayLabel(facts.last_photo_day) : 'None']
 	];
+	// Whole days waited, at least 1 (the first reminder goes after 24 hours).
+	const waited = Math.max(
+		1,
+		Math.floor((Date.now() - new Date(facts.requested_at).getTime()) / 86_400_000)
+	);
 	const intro =
 		kind === 'reminder'
-			? 'This request has been waiting for a day. Please approve or reject it.'
+			? `This request has been waiting for ${waited === 1 ? 'a day' : `${waited} days`}. Please approve or reject it. You get a reminder every ${REMIND_EVERY_DAYS} days until it is decided.`
 			: kind === 'escalation'
 				? 'This request has waited 2 days without a decision. Any admin can approve or reject it.'
 				: facts.half_day
@@ -256,8 +264,9 @@ export async function buildRegularisationMessages(db, secret, id, kind) {
 	});
 }
 
-// Worker: a reminder to the approver 24 hours after the request, then every admin after 48 hours.
-// Each is claimed by one UPDATE, so two workers never both send it.
+// Worker: a reminder to the approver 24 hours after the request and every 3 days after that while it
+// is pending (user, 2026-12-21); every admin once, after 48 hours. Each is claimed by one UPDATE
+// (reminded_at holds the last reminder), so two workers never both send it.
 /**
  * @param {Queryable} db @param {Log} log @param {(db: Queryable) => Promise<boolean>} testModeOn
  * @param {(message: any, log: Log, meta: object) => Promise<unknown>} sendMail
@@ -269,17 +278,18 @@ export async function sendRegularisationReminders(db, log, testModeOn, sendMail)
 		return 0;
 	}
 	let sent = 0;
-	/** @type {[string, string, number][]} */
+	/** @type {[string, string, number, number | null][]} */
 	const steps = [
-		['reminder', 'reminded_at', 24],
-		['escalation', 'escalated_at', 48]
+		['reminder', 'reminded_at', 24, REMIND_EVERY_DAYS],
+		['escalation', 'escalated_at', 48, null]
 	];
-	for (const [kind, column, hours] of steps) {
+	for (const [kind, column, hours, everyDays] of steps) {
 		const { rows } = await db.query(
 			`UPDATE regularisations SET ${column} = now()
-			 WHERE status = 'pending' AND ${column} IS NULL AND requested_at <= now() - $1 * interval '1 hour'
+			 WHERE status = 'pending' AND requested_at <= now() - $1 * interval '1 hour'
+			   AND (${column} IS NULL OR ${column} <= now() - $2::int * interval '1 day')
 			 RETURNING id`,
-			[hours]
+			[hours, everyDays]
 		);
 		for (const { id } of rows) {
 			const messages = await buildRegularisationMessages(db, secret, id, kind);
