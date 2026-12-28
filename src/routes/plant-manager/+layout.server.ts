@@ -37,7 +37,11 @@ export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
 			redirect(303, resolve('/plant-manager/regularisations'));
 	} else if (monitorOnly) {
 		const path = url.pathname.replace(/\/$/, '');
-		const hidden = [resolve('/plant-manager/approvals'), resolve('/plant-manager/photo-backups')];
+		const hidden = [
+			resolve('/plant-manager/approvals'),
+			resolve('/plant-manager/photo-backups'),
+			resolve('/plant-manager/operators')
+		];
 		// A fraud case stays open to them: the attendance log links its fraud warnings there.
 		const fraudCase = path.startsWith(resolve('/plant-manager/approvals') + '/fraud/');
 		if (

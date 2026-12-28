@@ -13,6 +13,7 @@ import {
 } from './mailer.js';
 import { sendRegularisationReminders } from './regularisationEmail.js';
 import { sweepLocationHolds } from './locationHold.js';
+import { sweepOperators } from './operators.js';
 import { sendRegularisationPushes } from './regularisationPush.js';
 import { checkRecapture } from './recaptureCheck.js';
 import { pollPumpGps } from './gpsFeed.js';
@@ -965,6 +966,15 @@ async function loop() {
 			),
 		Number(process.env.LOCATION_HOLD_POLL_SECONDS || 60) * 1000
 	).unref();
+
+	// The operators list (worker/operators.js): people in the operator photos are registered at their
+	// pump. Once at the start, then every 15 minutes. Attendance never waits for it.
+	const operatorSweep = () =>
+		sweepOperators(pool, log).catch((err) =>
+			log('error', { error: String(err?.message || err) }, 'operators sweep failed')
+		);
+	operatorSweep();
+	setInterval(operatorSweep, Number(process.env.OPERATOR_POLL_SECONDS || 900) * 1000).unref();
 
 	// Pump GPS positions for the shift start location check (worker/gpsFeed.js).
 	const pollGps = () =>

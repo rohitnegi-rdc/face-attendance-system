@@ -28,6 +28,7 @@
 	import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
 	import BriefcaseBusiness from '@lucide/svelte/icons/briefcase-business';
 	import UsersIcon from '@lucide/svelte/icons/users';
+	import HardHat from '@lucide/svelte/icons/hard-hat';
 	import { toastConnectionLost, toastIfServerError } from '$lib/toast.svelte';
 	import RdcLogo from '$lib/components/RdcLogo.svelte';
 
@@ -132,6 +133,7 @@
 		{ href: resolve('/admin/areas'), label: 'Areas', icon: MapPin },
 		{ href: resolve('/admin/plants'), label: 'Plants', icon: Factory },
 		{ href: resolve('/admin/pumps'), label: 'Pumps', icon: Fuel },
+		{ href: resolve('/admin/operators'), label: 'Operators', icon: HardHat },
 		{ href: resolve('/admin/pump-status'), label: 'Pump status', icon: Power },
 		{ href: resolve('/admin/pump-links'), label: 'Pump links', icon: Link2 },
 		{ href: resolve('/admin/pump-gps'), label: 'Pump GPS', icon: MapPinned },
@@ -212,6 +214,7 @@
 		},
 		{ href: resolve('/plant-manager/photo-backups'), label: 'Kept photos', icon: ImageOff },
 		{ href: resolve('/plant-manager/pumps'), label: 'Pumps', icon: Fuel },
+		{ href: resolve('/plant-manager/operators'), label: 'Operators', icon: HardHat },
 		{ href: resolve('/plant-manager/pump-status'), label: 'Pump status', icon: Power },
 		{ href: resolve('/plant-manager/gangs'), label: 'Gangs', icon: UsersIcon },
 		{ href: resolve('/plant-manager/people'), label: 'People', icon: UsersRound }
@@ -220,7 +223,8 @@
 	const monitorHidden: string[] = [
 		resolve('/plant-manager'),
 		resolve('/plant-manager/approvals'),
-		resolve('/plant-manager/photo-backups')
+		resolve('/plant-manager/photo-backups'),
+		resolve('/plant-manager/operators')
 	];
 	const businessManagerShown: string[] = [
 		resolve('/plant-manager/regularisations'),

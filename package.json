@@ -53,6 +53,7 @@
 		"eval:download:imfdb": "python scripts/download-imfdb.py",
 		"eval:golden:build:site": "python scripts/build-golden-site-attendance.py",
 		"eval:golden:run:site": "python scripts/run-golden-site-eval.py",
+		"eval:operators": "node --import ./scripts/lib/load-env.mjs scripts/eval-operator-signin.mjs",
 		"test": "npm run test:e2e",
 		"test:regression": "node scripts/run-regression.mjs",
 		"test:visual": "node scripts/run-regression.mjs playwright test --config=playwright.regularisation.config.ts tests/visual",

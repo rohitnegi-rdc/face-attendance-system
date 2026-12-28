@@ -372,6 +372,7 @@ function serviceEnv(lane) {
 		REGULARISATION_POLL_SECONDS: '1',
 		// Held shift starts (LOC-07, LOC-18): the GPS watch and the ask every second.
 		LOCATION_HOLD_POLL_SECONDS: '1',
+		OPERATOR_POLL_SECONDS: '2',
 		REGULARISATION_PUSH_HOUR: '0',
 		PUSH_TEST_ENDPOINTS: 'true',
 		TZ: 'UTC' // proves IST handling does not rely on the machine time zone

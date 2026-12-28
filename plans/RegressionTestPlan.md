@@ -519,6 +519,12 @@ Areas with `location_check_enabled` (Mumbai first) compare the operator's phone 
 | GANG-08 | Shift counted for the wrong gang | Move to a new gang moves start and end, audited `move_shift_gang` (target = the start), attendance unchanged; gang page lists the operator as a member so members = headcount (screenshots 1440 and 390) | 1 | P1 | Covered |
 | GANG-09 | Close-call face at another pump | Similarity between the match threshold and the clear-link bar makes one "Same person?" question, shown to the plant manager only once the pump approved the photo (390 and 1440); Same person links both to one area worker, question closed | 1 | P1 | Covered |
 | GANG-10 | Admin switches | Gangs per Area and the same-day fraud check saved and audited (`update_gang_areas`, `set_same_day_fraud`), state shown on /admin/settings | 1 | P1 | Covered |
+| OPL-01 | Existing operator, 3 shifts | Registered automatically at that pump, not after 2; the pump session and its ID and password still work | 1 | P1 | Covered |
+| OPL-02 | Manager adds an operator | Only at their own pumps; no face, two faces or a bad name registers nobody; the same person twice is refused; a pump login cannot open the photo | 1 | P1 | Covered |
+| OPL-03 | Operator of another plant | Cannot be moved, renamed, removed or seen by id; moved only with their photo; a clear match cannot be added as a second record; move kept in history | 1 | P1 | Covered |
+| OPL-04 | Unclear face, removed operator | A close call asks same or different; a removed operator comes back as the same record; all audited | 1 | P1 | Covered |
+| OPL-05 | Operator sends from another pump | Flagged first on the new pump's manager's list, moved with one tap (390) | 1 | P1 | Covered |
+| OPL-06 | Operators page | Add, question with both photos, change pump, name, remove at 390; admin list at 1280; a monitor without plants is sent to Attendance | 1 | P1 | Covered |
 
 ### ACC: model accuracy (Tier 3, existing gate)
 
