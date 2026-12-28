@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.0.5 - 2026-12-28
+- New Operators page for admins and plant managers: each pump's operator
+  as a photo card. Filled by itself from the operator photos (3 shifts in
+  30 days); managers add, move, rename and remove, audited, with history.
+- npm run eval:operators: read-only check of face sign-in on past
+  operator photos. Nothing on the pump side changes yet.
+- Missed-day approvers are reminded every 3 days while a request waits.
+- Migration 062 (new tables only). Deploy: DEPLOY_BRANCH=production.
+
 ## v0.0.4 - 2026-12-09
 - A pump that starts late in a month can ask for the early days of that
   month (7 Dec start: 1 to 6 Dec). Never before the Area launch, never
