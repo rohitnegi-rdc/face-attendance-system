@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.0.7 - 2026-12-28
+- Operator face sign-in: one link (/operator) for every operator; their
+  photo opens their pump, no pump ID or password. Off in every Area until
+  an admin ticks it on the Operators page.
+- New faces ask to join; the nearest plant managers choose the pump.
+  Moves by the plant manager follow the phone. Sign out phone, audited.
+- Pump screen: Put the app on your phone, on phones in a browser tab.
+- Migration 064 (adds only). Deploy: DEPLOY_BRANCH=production.
+
 ## v0.0.6 - 2026-12-28
 - Admin Users tab: every login with role, plant, Area, password state
   (never the password itself) and last sign-in, filtered by role, Area
