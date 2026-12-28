@@ -32,7 +32,8 @@ const NAME = `COALESCE(o.name, (SELECT p.name FROM persons p
 const VISIBLE = `SELECT q.*, ${allowed('q.plant_id')} AS mine,
 	(q.seen_pump_id IS NOT NULL AND ${allowed('q.last_plant_id')}) AS seen_mine
 	FROM (
-	  SELECT o.id, o.pump_id, o.photo_at, o.photo IS NOT NULL AS has_photo, o.source, ${NAME} AS name, pu.pump_code, pu.plant_id,
+	  SELECT o.id, o.pump_id, o.photo_at, o.photo IS NOT NULL AS has_photo, o.source, ${NAME} AS name,
+	         o.last_sign_in_at, pu.pump_code, pu.plant_id,
 	         pl.name AS plant_name, pl.area_id, a.name AS area_name,
 	         last.submitted_at AS last_at, last.pump_code AS last_pump_code,
 	         last.plant_id AS last_plant_id,
@@ -55,6 +56,7 @@ type OperatorRow = {
 	has_photo: boolean;
 	source: 'auto' | 'admin' | 'plant-manager';
 	name: string | null;
+	last_sign_in_at: Date | null;
 	pump_code: string;
 	plant_id: string;
 	plant_name: string;
@@ -182,6 +184,11 @@ async function setPump(
 		operator.id,
 		pumpId
 	]);
+	// Shift end reminders of a phone signed in by face go to the new pump too.
+	await client.query('UPDATE push_subscriptions SET pump_id = $2 WHERE operator_id = $1', [
+		operator.id,
+		pumpId
+	]);
 	await client.query(
 		`INSERT INTO operator_moves (operator_id, from_pump_id, to_pump_id, by_role, by_name)
 		 VALUES ($1, $2, $3, $4, $5)`,
@@ -214,11 +221,13 @@ async function pumpInScope(viewer: Viewer, pumpId: string) {
 	);
 }
 
-// The one face in a photo, or what to tell the person taking it.
-async function readFace(photo: File) {
+// The one face in a photo, or what to tell the person taking it. `largest`: a sign-in photo may
+// catch someone behind the operator, so the biggest face is theirs (as with the shift's operator
+// photo in the worker).
+export async function readFace(photo: File, { largest = false } = {}) {
 	const body = new FormData();
 	body.append('file', photo, 'operator.jpg');
-	let faces: { embedding: number[]; crop_base64?: string }[];
+	let faces: { embedding: number[]; crop_base64?: string; bbox?: number[] }[];
 	try {
 		const response = await fetch(`${process.env.AI_SERVICE_URL?.trim()}/internal/face/extract`, {
 			method: 'POST',
@@ -238,11 +247,14 @@ async function readFace(photo: File) {
 		return {
 			problem: 'No face was found. Take the photo closer, in good light, without a helmet.'
 		};
-	if (faces.length > 1)
+	if (faces.length > 1 && !largest)
 		return { problem: 'More than one person is in the photo. Take it with only the operator.' };
+	const area = (bbox?: number[]) =>
+		bbox && bbox.length >= 4 ? Math.abs((bbox[2] - bbox[0]) * (bbox[3] - bbox[1])) : 0;
+	const face = faces.reduce((best, next) => (area(next.bbox) > area(best.bbox) ? next : best));
 	return {
-		vector: `[${faces[0].embedding.join(',')}]`,
-		crop: faces[0].crop_base64 ? `data:image/jpeg;base64,${faces[0].crop_base64}` : null
+		vector: `[${face.embedding.join(',')}]`,
+		crop: face.crop_base64 ? `data:image/jpeg;base64,${face.crop_base64}` : null
 	};
 }
 
@@ -362,7 +374,19 @@ async function move({ request, locals }: RequestEvent) {
 		// Someone of another plant, only to the pump they already send photos from.
 		if (!operator || (!operator.mine && operator.seen_pump_id !== pump.id)) return notFound();
 		if (operator.pump_id !== pump.id) await setPump(client, viewer, operator, pump.id);
-		return saved(`${operator.name ?? 'The operator'} is now the operator of ${pump.pump_code}.`);
+		const label = operator.name ?? 'The operator';
+		// A shift they started by face stays theirs to end (hooks.server.ts keeps them there).
+		const { rows: open } = await client.query(
+			`SELECT pu.pump_code FROM attendance_sessions s JOIN pumps pu ON pu.id = s.pump_id
+			 WHERE s.operator_id = $1 AND s.pump_id <> $2 AND s.session_type = 'morning'
+			   AND s.pairing_status = 'open' AND s.status <> 'failed' LIMIT 1`,
+			[operator.id, pump.id]
+		);
+		if (open[0])
+			return saved(
+				`${label} moves to ${pump.pump_code} once their open shift at ${open[0].pump_code} has ended.`
+			);
+		return saved(`${label} is now the operator of ${pump.pump_code}.`);
 	});
 }
 
@@ -395,4 +419,29 @@ async function remove({ request, locals }: RequestEvent) {
 	});
 }
 
-export const operatorActions = { add, move, rename, remove };
+// Ends every phone signed in by face as this operator (a lost or changed phone). The pump's own
+// login and its links are not touched.
+async function signOutPhone({ request, locals }: RequestEvent) {
+	const viewer = locals.user!;
+	const form = await request.formData();
+	return inTransaction(async (client) => {
+		const operator = await visible(client, viewer, String(form.get('operator') ?? ''));
+		if (!operator?.mine) return notFound();
+		await client.query(
+			`UPDATE operators SET signout_version = signout_version + 1, last_sign_in_at = NULL
+			 WHERE id = $1`,
+			[operator.id]
+		);
+		await client.query('DELETE FROM push_subscriptions WHERE operator_id = $1', [operator.id]);
+		await audit(client, viewer, 'sign_out_operator_phone', operator.id, {});
+		return saved(
+			`${operator.name ?? 'The operator'} is signed out on their phone. Their face opens the pump again next time.`
+		);
+	});
+}
+
+// The pages add the actions of step 4 (operatorRequests.ts) beside these.
+export const operatorActions = { add, move, rename, remove, signOutPhone };
+
+export { actorName, audit, allowed, inTransaction, pumpInScope, setPump, NAME };
+export type { Viewer };

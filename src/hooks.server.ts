@@ -6,6 +6,7 @@ import { COOKIE_PATH, LINK_SESSION_SECONDS, setSessionCookie } from '$lib/server
 import { queryOne } from '$lib/server/db';
 import { logger } from '$lib/server/log';
 import { isLinkActive } from '$lib/server/pumpLinks';
+import { resolveOperatorSession } from '$lib/server/operatorSignIn';
 import { CONTACT_ADMIN } from '$lib/errorMessages';
 
 // Any exception no route handled. The user gets a short reference to quote to the admin; the
@@ -74,6 +75,20 @@ export const handle: Handle = async ({ event, resolve }) => {
 		} else if (event.request.method === 'GET' && !event.url.pathname.includes('/api/')) {
 			setSessionCookie(event.cookies, event.request, token, LINK_SESSION_SECONDS);
 		}
+	}
+	// A face sign-in (operatorSignIn.ts) is the operator's: it opens their present pump, and ends
+	// when they are removed, signed out from the Operators page, or the Area is switched off.
+	if (auth?.role === 'pump' && auth.operator && token) {
+		const resolved = await resolveOperatorSession(auth);
+		if (!resolved) {
+			event.cookies.delete(isHttps ? 'session' : 'session_http', {
+				path: COOKIE_PATH,
+				secure: isHttps
+			});
+		} else if (event.request.method === 'GET' && !event.url.pathname.includes('/api/')) {
+			setSessionCookie(event.cookies, event.request, token, LINK_SESSION_SECONDS);
+		}
+		auth = resolved;
 	}
 	event.locals.user = auth;
 
@@ -178,7 +193,21 @@ export const handle: Handle = async ({ event, resolve }) => {
 		});
 	}
 
-	const response = await resolve(event);
+	// The operator link installs its own app (static/operator.webmanifest), whose icon opens
+	// /operator: a signed-in phone goes straight on to its pump from there. A phone signed in by face
+	// installs that app from the pump screen too (PumpInstall.svelte): an iPhone's home screen app
+	// keeps its own cookies, so it must start where a face signs it in, not at the password page.
+	const operatorApp =
+		path === '/operator' || (path.startsWith('/pump') && Boolean(event.locals.user?.operator));
+	const response = await resolve(
+		event,
+		operatorApp
+			? {
+					transformPageChunk: ({ html }) =>
+						html.replace('/manifest.webmanifest"', '/operator.webmanifest"')
+				}
+			: undefined
+	);
 	// SvelteKit lists every script of a page in a `link` header as well as in the page itself. On a
 	// big page (a monitor's Attendance) that header passed nginx's 4 KB limit for response headers,
 	// and nginx answered 502 Bad Gateway. The page's own preload tags stay, so loading is the same.

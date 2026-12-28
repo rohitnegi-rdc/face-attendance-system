@@ -32,6 +32,81 @@ const HI: Record<string, string> = {
 	'Sign out': 'साइन आउट',
 	Help: 'मदद',
 
+	// Operator link (src/routes/operator) and the pump screen of a face sign-in
+	'Pump operator': 'पंप ऑपरेटर',
+	'Pump operator: take your photo': 'पंप ऑपरेटर: अपनी फोटो लें',
+	'Your pump opens by itself. No pump ID or password needed.':
+		'आपका पंप अपने आप खुल जाएगा। पंप ID या पासवर्ड की ज़रूरत नहीं।',
+	'For a clear photo': 'साफ़ फोटो के लिए',
+	'Good light': 'अच्छी रोशनी',
+	'Only your face': 'सिर्फ आपका चेहरा',
+	'No helmet or mask': 'हेलमेट या मास्क नहीं',
+	'Look at the camera': 'कैमरे की ओर देखें',
+	'Take my photo': 'मेरी फोटो लें',
+	'Checking your face': 'आपका चेहरा चेक हो रहा है',
+	'Sending your request': 'आपकी रिक्वेस्ट भेजी जा रही है',
+	'Face not clear. Take one more photo.': 'चेहरा साफ़ नहीं है। एक और फोटो लें।',
+	'Take one more photo': 'एक और फोटो लें',
+	'I am a new operator': 'मैं नया ऑपरेटर हूँ',
+	'Your face is not registered yet': 'आपका चेहरा अभी रजिस्टर नहीं है',
+	'Send a request. Your plant manager chooses your pump.':
+		'रिक्वेस्ट भेजें। आपके प्लांट मैनेजर आपका पंप चुनेंगे।',
+	'Register as operator': 'ऑपरेटर के रूप में रजिस्टर करें',
+	'Take the photo again': 'फोटो दोबारा लें',
+	'You can also sign in with the pump ID and password.':
+		'आप पंप ID और पासवर्ड से भी साइन इन कर सकते हैं।',
+	'Pump ID and password': 'पंप ID और पासवर्ड',
+	'Your name (optional)': 'आपका नाम (ज़रूरी नहीं)',
+	'Allow location, so the request goes to the plant near you.':
+		'लोकेशन की अनुमति दें, ताकि रिक्वेस्ट आपके पास वाले प्लांट को जाए।',
+	'Send request': 'रिक्वेस्ट भेजें',
+	'Request sent. Waiting for your plant manager.':
+		'रिक्वेस्ट भेज दी गई। प्लांट मैनेजर का इंतज़ार है।',
+	'It went to the admin. Tell your plant manager you sent it.':
+		'यह एडमिन को गई है। अपने प्लांट मैनेजर को बताएँ कि आपने भेजी है।',
+	'Keep this page open. Your pump opens by itself when they choose it.':
+		'यह पेज खुला रखें। पंप चुनते ही आपका पंप अपने आप खुल जाएगा।',
+	'Cancel the request': 'रिक्वेस्ट रद्द करें',
+	'Your request was turned down': 'आपकी रिक्वेस्ट मना कर दी गई',
+	'Talk to your plant manager.': 'अपने प्लांट मैनेजर से बात करें।',
+	'Start again': 'फिर से शुरू करें',
+	Welcome: 'स्वागत है',
+	'Welcome, {name}': 'स्वागत है, {name}',
+	'Install app': 'ऐप इंस्टॉल करें',
+	'Then open attendance from the app icon every day.': 'फिर हर दिन ऐप के आइकन से अटेंडेंस खोलें।',
+	'The app is on your phone. Open it from the home screen every day.':
+		'ऐप आपके फ़ोन में आ गया है। हर दिन होम स्क्रीन से खोलें।',
+	'Put the app on your phone:': 'ऐप को अपने फ़ोन में डालें:',
+	'Tap Share': 'शेयर पर टैप करें',
+	'Tap Add to Home Screen': '"Add to Home Screen" पर टैप करें',
+	'Tap Add': '"Add" पर टैप करें',
+	'Open the browser menu': 'ब्राउज़र का मेन्यू खोलें',
+	'Tap Install app': '"Install app" पर टैप करें',
+	'Open attendance': 'अटेंडेंस खोलें',
+	'Put the app on your phone': 'ऐप को अपने फ़ोन में डालें',
+	'Then attendance opens with one tap from the home screen.':
+		'फिर होम स्क्रीन से एक टैप में अटेंडेंस खुलेगी।',
+	Later: 'बाद में',
+	'This phone is already signed in as {pump}.': 'यह फ़ोन पहले से {pump} से साइन इन है।',
+	'This phone is signed in to the office app. This page is for pump operators.':
+		'यह फ़ोन ऑफिस ऐप में साइन इन है। यह पेज पंप ऑपरेटर के लिए है।',
+	'Face sign-in is not on yet for your area': 'आपके एरिया में फेस साइन-इन अभी चालू नहीं है',
+	"Your pump's login is switched off": 'आपके पंप का लॉगिन बंद है',
+	'Too many tries. Wait 15 minutes.': 'बहुत बार कोशिश हुई। 15 मिनट रुकें।',
+	'The photo could not be checked': 'फोटो चेक नहीं हो पाई',
+	'Use the pump ID and password, or ask your plant manager.':
+		'पंप ID और पासवर्ड से साइन इन करें, या अपने प्लांट मैनेजर से पूछें।',
+	'No network. Check the internet and try again.':
+		'नेटवर्क नहीं है। इंटरनेट चेक करके दोबारा कोशिश करें।',
+	'No face was found. Take the photo closer, in good light, without a helmet.':
+		'कोई चेहरा नहीं मिला। पास से, अच्छी रोशनी में, बिना हेलमेट के फोटो लें।',
+	'The photo could not be checked just now. Try again in a minute.':
+		'फोटो अभी चेक नहीं हो पाई। एक मिनट बाद दोबारा कोशिश करें।',
+	'This photo cannot be read. Take a new one with the camera.':
+		'यह फोटो पढ़ी नहीं जा सकी। कैमरे से नई फोटो लें।',
+	'Take your photo first.': 'पहले अपनी फोटो लें।',
+	'The photo is too large.': 'फोटो बहुत बड़ी है।',
+
 	// First sign-in guide (PumpGuide.svelte); button names are filled from the entries below
 	'Take the Pump Operator photo': 'पंप ऑपरेटर की फोटो लें',
 	'Tap the "{button}" button. Only the operator should be in the photo, with the face clearly visible.':

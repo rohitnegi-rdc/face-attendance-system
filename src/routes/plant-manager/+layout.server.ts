@@ -68,7 +68,8 @@ export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
 			sectionForPath(url.pathname, {
 				attendance: resolve('/plant-manager/attendance'),
 				fraud: resolve('/plant-manager/approvals'),
-				regularisations: resolve('/plant-manager/regularisations')
+				regularisations: resolve('/plant-manager/regularisations'),
+				operators: resolve('/plant-manager/operators')
 			})
 		)
 	};

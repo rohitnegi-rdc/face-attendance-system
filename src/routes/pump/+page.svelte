@@ -26,6 +26,7 @@
 		todayStr
 	} from '$lib/date';
 	import { askForPosition } from '$lib/pumpLocation';
+	import { PHOTO_STORAGE_KEY, dataUrlToFile, freshSignInPhoto } from '$lib/operatorLink';
 	import { personShortLabel } from '$lib/personLabel';
 	import { t, tLabel } from '$lib/pumpLang.svelte';
 	import { showErrorToast, toastConnectionLost, toastIfServerError } from '$lib/toast.svelte';
@@ -242,7 +243,26 @@
 
 	const processingLabels = ['Photo received', 'Detecting faces', 'Matching attendance'];
 
-	onMount(loadToday);
+	onMount(() => {
+		useSignInPhoto();
+		void loadToday();
+	});
+
+	// Just signed in by face (/operator): that photo is the operator photo, used once.
+	function useSignInPhoto() {
+		let stored: string | null;
+		try {
+			stored = sessionStorage.getItem(PHOTO_STORAGE_KEY);
+			sessionStorage.removeItem(PHOTO_STORAGE_KEY);
+		} catch {
+			return;
+		}
+		const url = freshSignInPhoto(stored);
+		const file = url ? dataUrlToFile(url) : null;
+		if (!file) return;
+		operatorFile = file;
+		operatorPreviewUrl = URL.createObjectURL(file);
+	}
 	onDestroy(() => {
 		clearPreview();
 		stopCameraCapture();

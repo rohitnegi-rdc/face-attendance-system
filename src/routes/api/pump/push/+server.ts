@@ -32,10 +32,13 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		return json({ error: 'Not a push subscription' }, { status: 400 });
 	}
 	await pool.query(
-		`INSERT INTO push_subscriptions (pump_id, endpoint, p256dh, auth) VALUES ($1, $2, $3, $4)
+		`INSERT INTO push_subscriptions (pump_id, endpoint, p256dh, auth, operator_id)
+		 VALUES ($1, $2, $3, $4, $5)
 		 ON CONFLICT (endpoint) DO UPDATE
-		 SET pump_id = EXCLUDED.pump_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth`,
-		[pump, body.endpoint, p256dh, auth]
+		 SET pump_id = EXCLUDED.pump_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth,
+		     operator_id = EXCLUDED.operator_id`,
+		// Signed in by face: the reminders follow the operator when they move (operators.ts).
+		[pump, body.endpoint, p256dh, auth, locals.user?.operator?.id ?? null]
 	);
 	return json({ ok: true });
 };

@@ -22,6 +22,10 @@ export interface AuthToken {
 	// An admin testing as this login from the Users page (src/lib/server/users.ts). The admin's own
 	// session waits in the admin_return cookie; Back to admin or Log out restores it.
 	actingAdmin?: { id: string; email: string };
+	// Signed in by face at /operator (operatorSignIn.ts). The session belongs to the operator:
+	// hooks.server.ts sets `id` to their present pump on every request, and `v` must still match
+	// operators.signout_version (Sign out phone, Remove end it).
+	operator?: { id: string; v: number };
 }
 
 export function signToken(

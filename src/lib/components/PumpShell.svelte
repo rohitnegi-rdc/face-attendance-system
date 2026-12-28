@@ -6,6 +6,7 @@
 	import RdcLogo from '$lib/components/RdcLogo.svelte';
 	import PumpReminders from '$lib/components/PumpReminders.svelte';
 	import PumpRegularise from '$lib/components/PumpRegularise.svelte';
+	import PumpInstall from '$lib/components/PumpInstall.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { toastConnectionLost, toastIfServerError } from '$lib/toast.svelte';
 	import { loadPumpLang, pumpLang, setPumpHindi, t } from '$lib/pumpLang.svelte';
@@ -14,11 +15,14 @@
 		userEmail = '',
 		guideDone = true,
 		english = false,
+		operator = null,
 		children
 	} = $props<{
 		userEmail?: string;
 		guideDone?: boolean;
 		english?: boolean;
+		// Signed in by face at /operator: their own face and pump at the top (operatorSignIn.ts).
+		operator?: { name: string | null; photo: string | null; pumpCode: string } | null;
 		children: import('svelte').Snippet;
 	}>();
 
@@ -73,11 +77,23 @@
 <div class="pump-shell" lang={pumpLang.hindi ? 'hi' : 'en'}>
 	<header class="pump-topbar" inert={guideShown}>
 		<a class="pump-brand" href={resolve('/pump')} aria-label="Face Attendance pump home">
-			<span class="pump-brand__mark"><RdcLogo height={2.25} /></span>
-			<span>
-				<strong>{t('Face Attendance')}</strong>
-				<small>{userEmail}</small>
-			</span>
+			{#if operator}
+				<span class="pump-brand__face" data-testid="operator-face">
+					{#if operator.photo}<img src={operator.photo} alt="" />{:else}<RdcLogo
+							height={2.25}
+						/>{/if}
+				</span>
+				<span class="pump-brand__who">
+					<strong data-testid="operator-pump-code">{operator.pumpCode}</strong>
+					<small>{operator.name ?? t('Pump operator')}</small>
+				</span>
+			{:else}
+				<span class="pump-brand__mark"><RdcLogo height={2.25} /></span>
+				<span>
+					<strong>{t('Face Attendance')}</strong>
+					<small>{userEmail}</small>
+				</span>
+			{/if}
 		</a>
 		<div class="pump-actions">
 			<button
@@ -111,7 +127,7 @@
 	</header>
 	<main id="main-content" inert={guideShown}>
 		<PumpReminders onhold={(hold) => (remindersHold = hold)} />
-		{#if decided && !guideShown && !remindersHold}<PumpRegularise />{/if}
+		{#if decided && !guideShown && !remindersHold}<PumpRegularise /><PumpInstall />{/if}
 		{@render children()}
 	</main>
 	{#if guideShown}
@@ -190,10 +206,25 @@
 
 	.pump-brand {
 		display: flex;
+		min-width: 0;
 		align-items: center;
 		gap: var(--space-2);
 		color: var(--ink-strong);
 		text-decoration: none;
+	}
+
+	.pump-actions {
+		flex: none;
+	}
+
+	/* A long pump code gives way to the buttons rather than pushing Sign out off the screen. */
+	.pump-brand__who {
+		min-width: 0;
+	}
+	.pump-brand__who strong {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.pump-brand > span:last-child {
@@ -207,6 +238,13 @@
 		.pump-brand > span:last-child {
 			display: none;
 		}
+		/* Signed in by face: the pump that opened stays in sight, beside the operator's face. */
+		.pump-brand > span.pump-brand__who {
+			display: grid;
+		}
+		.pump-brand__who small {
+			display: none;
+		}
 	}
 
 	.pump-brand small {
@@ -217,5 +255,20 @@
 	.pump-brand__mark {
 		display: flex;
 		align-items: center;
+	}
+	.pump-brand__face {
+		display: grid;
+		flex: none;
+		place-content: center;
+		width: 2.75rem;
+		height: 2.75rem;
+		overflow: hidden;
+		border: 2px solid var(--brand-teal);
+		border-radius: 50%;
+	}
+	.pump-brand__face img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
 </style>

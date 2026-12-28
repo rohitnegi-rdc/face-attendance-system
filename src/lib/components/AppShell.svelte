@@ -38,6 +38,7 @@
 		fraud: number;
 		approvals: number;
 		regularisations?: number;
+		operators?: number;
 	};
 	type BadgeKey = keyof NavCounts;
 
@@ -87,6 +88,8 @@
 		if (key === 'fraud')
 			return `${n} new fraud ${n === 1 ? 'case' : 'cases'} since your last visit`;
 		if (key === 'regularisations') return `${n} new on missed days since your last visit`;
+		if (key === 'operators')
+			return `${n} new operator ${n === 1 ? 'request' : 'requests'} since your last visit`;
 		return navCounts?.fraud
 			? `${n} new since your last visit, ${navCounts.fraud} of them fraud (same person at two pumps)`
 			: `${n} new since your last visit`;
@@ -136,7 +139,12 @@
 		{ href: resolve('/admin/areas'), label: 'Areas', icon: MapPin },
 		{ href: resolve('/admin/plants'), label: 'Plants', icon: Factory },
 		{ href: resolve('/admin/pumps'), label: 'Pumps', icon: Fuel },
-		{ href: resolve('/admin/operators'), label: 'Operators', icon: HardHat },
+		{
+			href: resolve('/admin/operators'),
+			label: 'Operators',
+			icon: HardHat,
+			badge: 'operators'
+		},
 		{ href: resolve('/admin/pump-status'), label: 'Pump status', icon: Power },
 		{ href: resolve('/admin/pump-links'), label: 'Pump links', icon: Link2 },
 		{ href: resolve('/admin/pump-gps'), label: 'Pump GPS', icon: MapPinned },
@@ -218,7 +226,12 @@
 		},
 		{ href: resolve('/plant-manager/photo-backups'), label: 'Kept photos', icon: ImageOff },
 		{ href: resolve('/plant-manager/pumps'), label: 'Pumps', icon: Fuel },
-		{ href: resolve('/plant-manager/operators'), label: 'Operators', icon: HardHat },
+		{
+			href: resolve('/plant-manager/operators'),
+			label: 'Operators',
+			icon: HardHat,
+			badge: 'operators'
+		},
 		{ href: resolve('/plant-manager/pump-status'), label: 'Pump status', icon: Power },
 		{ href: resolve('/plant-manager/gangs'), label: 'Gangs', icon: UsersIcon },
 		{ href: resolve('/plant-manager/people'), label: 'People', icon: UsersRound }

@@ -225,9 +225,9 @@ export const POST: RequestHandler = async ({ request, locals, url }) => {
 			    photo_url, photo_hash, gps_lat, gps_lng, paired_session_id,
 			    location_status, location_issue, location_distance_m,
 			    pump_gps_lat, pump_gps_lng, pump_gps_at, operator_photo_url, operator_photo_hash,
-			    test_mode, location_ask_at, location_link_base, gang_slot)
+			    test_mode, location_ask_at, location_link_base, gang_slot, operator_id)
 			 VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-			         $16, $17, $18, now() + make_interval(mins => $19::int), $20, $21)
+			         $16, $17, $18, now() + make_interval(mins => $19::int), $20, $21, $22)
 			 RETURNING id`,
 			[
 				pumpId,
@@ -250,7 +250,9 @@ export const POST: RequestHandler = async ({ request, locals, url }) => {
 				await isTestModeOn(client),
 				askAfterMinutes,
 				askAfterMinutes === null ? null : url.origin + base,
-				gangSlot
+				gangSlot,
+				// Signed in by face: the operator who sent it (operatorSignIn.ts).
+				locals.user?.operator?.id ?? null
 			]
 		);
 		const session = sessionResult.rows[0];

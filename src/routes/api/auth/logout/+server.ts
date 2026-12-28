@@ -12,5 +12,6 @@ export const POST: RequestHandler = async ({ request, cookies, locals }) => {
 	const isHttps = request.headers.get('x-forwarded-proto')?.split(',')[0].trim() === 'https';
 	cookies.delete(isHttps ? 'session' : 'session_http', { path: COOKIE_PATH, secure: isHttps });
 	cookies.delete('admin_return', { path: COOKIE_PATH, secure: isHttps });
-	throw redirect(303, resolve('/login'));
+	// Signed in by face: back to the operator link, where the next photo signs in again.
+	throw redirect(303, resolve(locals.user?.operator ? '/operator' : '/login'));
 };

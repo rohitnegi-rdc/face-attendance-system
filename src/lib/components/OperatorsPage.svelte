@@ -12,9 +12,17 @@
 	import SearchField from '$lib/components/SearchField.svelte';
 	import { applyOnSelect } from '$lib/liveSearch';
 	import { formatHumanDateTime } from '$lib/date';
+	import Copy from '@lucide/svelte/icons/copy';
+	import Share2 from '@lucide/svelte/icons/share-2';
 	import type { listOperators } from '$lib/server/operators';
+	import type { linkAreas, listRequests, listStandins } from '$lib/server/operatorRequests';
 
-	type Data = Awaited<ReturnType<typeof listOperators>>;
+	type Data = Awaited<ReturnType<typeof listOperators>> & {
+		requests: Awaited<ReturnType<typeof listRequests>>;
+		standins: Awaited<ReturnType<typeof listStandins>>;
+		linkAreas: Awaited<ReturnType<typeof linkAreas>>;
+		operatorLink: string;
+	};
 	type Match = {
 		id: string;
 		clear: boolean;
@@ -42,7 +50,7 @@
 	let preview = $state('');
 	let busy = $state(false);
 	let addPanel = $state<HTMLElement>();
-	let editing = $state<{ id: string; what: 'pump' | 'name' | 'remove' } | null>(null);
+	let editing = $state<{ id: string; what: 'pump' | 'name' | 'remove' | 'signout' } | null>(null);
 	const match = $derived(adding && form?.formKind === 'match' ? form.match : undefined);
 
 	async function openAdd(pumpId = '') {
@@ -85,7 +93,24 @@
 			if (result.type === 'success') editing = null;
 		};
 	};
-	function edit(id: string, what: 'pump' | 'name' | 'remove') {
+	// The one operator link (/operator), to send on WhatsApp.
+	let copied = $state(false);
+	const linkOn = $derived(data.linkAreas.filter((a) => a.enabled));
+	const shareText = $derived(
+		`Pump attendance: open this link, take your photo and your pump opens. ${data.operatorLink}`
+	);
+	async function copyLink() {
+		try {
+			await navigator.clipboard.writeText(data.operatorLink);
+			copied = true;
+			setTimeout(() => (copied = false), 2500);
+		} catch {
+			copied = false;
+		}
+	}
+	let rejecting = $state<string | null>(null);
+
+	function edit(id: string, what: 'pump' | 'name' | 'remove' | 'signout') {
 		editing = editing?.id === id && editing.what === what ? null : { id, what };
 	}
 </script>
@@ -128,6 +153,147 @@
 		>
 			{form.message}
 		</p>
+	{/if}
+
+	<section class="link-bar" aria-label="Operator link" data-testid="operator-link-bar">
+		<div>
+			<strong>Operator link</strong>
+			<code data-testid="operator-link-url">{data.operatorLink}</code>
+			<span class="muted"
+				>{linkOn.length
+					? `Face sign-in is on in ${linkOn.map((a) => a.name).join(', ')}.`
+					: base === 'admin'
+						? 'Face sign-in is off in every area. Switch it on below.'
+						: 'Face sign-in is not on yet in your area. The admin switches it on.'}</span
+			>
+		</div>
+		<div class="row-actions">
+			<button class="button button--secondary" type="button" onclick={copyLink}
+				><Copy size={16} aria-hidden="true" />{copied ? 'Copied' : 'Copy link'}</button
+			>
+			<a
+				class="button button--secondary"
+				href="https://wa.me/?text={encodeURIComponent(shareText)}"
+				target="_blank"
+				rel="noopener noreferrer"><Share2 size={16} aria-hidden="true" />WhatsApp</a
+			>
+		</div>
+	</section>
+
+	{#if data.requests.length}
+		<section class="asks" aria-labelledby="requests-heading" data-testid="operator-requests">
+			<h2 id="requests-heading">New operators asking to join ({data.requests.length})</h2>
+			<p class="supporting-text">
+				They opened the operator link and their face is not registered. Choose their pump, or turn
+				it down. Their phone opens the pump by itself.
+			</p>
+			<ul class="cards">
+				{#each data.requests as ask (ask.id)}
+					<li class="card card--ask" data-testid="operator-request">
+						<div class="who">
+							{#if ask.photo}<img src={ask.photo} alt="" />{:else}<span class="no-photo"
+									><UserRound size={40} aria-hidden="true" /></span
+								>{/if}
+							<div>
+								<strong>{ask.name ?? 'No name given'}</strong>
+								<span class="muted">Sent {formatHumanDateTime(ask.created_at)}</span>
+								<span class="muted"
+									>{ask.near.length
+										? `Near ${ask.near.join(', ')}`
+										: ask.located
+											? 'No plant near their phone'
+											: 'Their phone gave no location'}</span
+								>
+							</div>
+						</div>
+						<form class="edit" method="POST" action="?/approveRequest" use:enhance={sendEdit}>
+							<input type="hidden" name="request" value={ask.id} />
+							<label class="field"
+								><span>Pump</span><select name="pump" required data-testid="operator-request-pump"
+									>{@render pumpOptions('')}</select
+								></label
+							>
+							<div class="row-actions">
+								<button
+									class="button button--primary"
+									disabled={busy}
+									data-testid="operator-request-approve">Register at this pump</button
+								>
+								<button
+									class="button button--ghost"
+									type="button"
+									aria-expanded={rejecting === ask.id}
+									onclick={() => (rejecting = rejecting === ask.id ? null : ask.id)}
+									>Turn down</button
+								>
+							</div>
+						</form>
+						{#if rejecting === ask.id}
+							<form class="edit" method="POST" action="?/rejectRequest" use:enhance={sendEdit}>
+								<input type="hidden" name="request" value={ask.id} />
+								<label class="field"
+									><span>Reason (shown on their phone)</span><input
+										name="reason"
+										maxlength="200"
+										autocomplete="off"
+										placeholder="For example: not our operator"
+									/></label
+								>
+								<button
+									class="button button--danger"
+									disabled={busy}
+									data-testid="operator-request-reject">Turn down</button
+								>
+							</form>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	{#if data.standins.length}
+		<section class="asks" aria-labelledby="standins-heading" data-testid="operator-standins">
+			<h2 id="standins-heading">New person acting as operator ({data.standins.length})</h2>
+			<p class="supporting-text">
+				In the operator photo this week at a pump that has its operators. Attendance is counted as
+				usual.
+			</p>
+			<ul class="cards">
+				{#each data.standins as person (person.person_id)}
+					<li class="card card--ask" data-testid="operator-standin">
+						<div class="who">
+							{#if person.photo}<img src={person.photo} alt="" />{:else}<span class="no-photo"
+									><UserRound size={40} aria-hidden="true" /></span
+								>{/if}
+							<div>
+								<strong class="pump">{person.pump_code}</strong>
+								<span class:muted={!person.name}>{person.name ?? 'No name yet'}</span>
+								<span class="muted"
+									>{person.shifts}
+									{person.shifts === 1 ? 'shift' : 'shifts'} in 30 days, last
+									{formatHumanDateTime(person.last_at)}</span
+								>
+							</div>
+						</div>
+						<div class="row-actions">
+							<form method="POST" action="?/registerStandin" use:enhance={sendEdit}>
+								<input type="hidden" name="person" value={person.person_id} />
+								<button
+									class="button button--primary"
+									disabled={busy}
+									data-testid="operator-standin-register">Register as operator</button
+								>
+							</form>
+							<form method="POST" action="?/ignoreStandin" use:enhance={sendEdit}>
+								<input type="hidden" name="person" value={person.person_id} />
+								<button class="button button--ghost" disabled={busy}>Ignore</button>
+							</form>
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</section>
 	{/if}
 
 	{#if adding}
@@ -308,6 +474,9 @@
 									? `Last photo ${formatHumanDateTime(operator.last_at)}`
 									: 'No attendance photo yet'}</span
 							>
+							{#if operator.last_sign_in_at}<span class="muted" data-testid="operator-signed-in"
+									>Signed in by face {formatHumanDateTime(operator.last_sign_in_at)}</span
+								>{/if}
 							{#if operator.move}<span class="muted"
 									>Moved from {operator.move.from_code}{operator.move.by_name
 										? ` by ${operator.move.by_name}`
@@ -354,6 +523,15 @@
 								onclick={() => edit(operator.id, 'remove')}
 								data-testid="operator-remove">Remove</button
 							>
+							{#if operator.last_sign_in_at}
+								<button
+									class="button button--ghost"
+									type="button"
+									aria-expanded={open === 'signout'}
+									onclick={() => edit(operator.id, 'signout')}
+									data-testid="operator-signout">Sign out phone</button
+								>
+							{/if}
 						</div>
 					{/if}
 					{#if open === 'pump'}
@@ -386,6 +564,19 @@
 								class="button button--primary"
 								disabled={busy}
 								data-testid="operator-name-save">Save</button
+							>
+						</form>
+					{:else if open === 'signout'}
+						<form class="edit" method="POST" action="?/signOutPhone" use:enhance={sendEdit}>
+							<input type="hidden" name="operator" value={operator.id} />
+							<p>
+								Sign out {operator.name ?? 'this operator'} on their phone? For a lost or changed phone.
+								Their face opens {operator.pump_code} again next time.
+							</p>
+							<button
+								class="button button--danger"
+								disabled={busy}
+								data-testid="operator-signout-save">Sign out phone</button
 							>
 						</form>
 					{:else if open === 'remove'}
@@ -426,6 +617,36 @@
 					</li>
 				{/each}
 			</ul>
+		</section>
+	{/if}
+
+	{#if base === 'admin'}
+		<section class="missing" aria-labelledby="link-areas-heading" data-testid="operator-link-areas">
+			<h2 id="link-areas-heading">Face sign-in by area</h2>
+			<p class="supporting-text">
+				Where operators can open their pump with the operator link. Pump IDs, passwords and pump
+				links keep working everywhere. Switching an area off signs its operators out of the link.
+			</p>
+			<form method="POST" action="?/setLinkAreas" use:enhance={sendEdit}>
+				<ul class="area-ticks">
+					{#each data.linkAreas as area (area.id)}
+						<li>
+							<label
+								><input
+									type="checkbox"
+									name="area"
+									value={area.id}
+									checked={area.enabled}
+									data-testid="operator-link-area"
+								/>{area.name}</label
+							>
+						</li>
+					{/each}
+				</ul>
+				<button class="button button--primary" disabled={busy} data-testid="operator-link-save"
+					>Save areas</button
+				>
+			</form>
 		</section>
 	{/if}
 </div>
@@ -535,6 +756,63 @@
 		display: grid;
 		gap: var(--space-3);
 		padding: var(--space-3);
+		background: var(--brand-white);
+		border: 1px solid var(--brand-mist);
+		border-radius: var(--radius-md);
+	}
+	.card--ask {
+		border-left: 4px solid var(--brand-teal);
+	}
+	.asks {
+		margin-bottom: var(--space-5);
+	}
+	.asks h2 {
+		margin: 0 0 var(--space-2);
+		font-size: var(--text-xl);
+	}
+	.asks > p {
+		margin: 0 0 var(--space-3);
+	}
+	.link-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+		margin-bottom: var(--space-5);
+		padding: var(--space-3) var(--space-4);
+		background: var(--primary-tint);
+		border: 1px solid var(--brand-mist);
+		border-radius: var(--radius-md);
+	}
+	.link-bar > div:first-child {
+		display: grid;
+		gap: 2px;
+		min-width: 0;
+	}
+	.link-bar code {
+		overflow-wrap: anywhere;
+		font-size: var(--text-sm);
+	}
+	.link-bar .button {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+	.area-ticks {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+		gap: var(--space-2);
+		margin: 0 0 var(--space-3);
+		padding: 0;
+		list-style: none;
+	}
+	.area-ticks label {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: 2.75rem;
+		padding: 0 var(--space-3);
 		background: var(--brand-white);
 		border: 1px solid var(--brand-mist);
 		border-radius: var(--radius-md);
