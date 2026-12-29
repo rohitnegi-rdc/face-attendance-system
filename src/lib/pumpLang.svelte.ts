@@ -98,6 +98,11 @@ const HI: Record<string, string> = {
 	'Sent to the plant managers of {plant}.': '{plant} के प्लांट मैनेजर को भेजी गई।',
 	'Choose your plant.': 'अपना प्लांट चुनें।',
 	'Wrong plant? Change it': 'गलत प्लांट? बदलें',
+	'Opening the camera': 'कैमरा खुल रहा है',
+	'The camera did not open. Tap Take my photo again.':
+		'कैमरा नहीं खुला। "मेरी फोटो लें" फिर से दबाएँ।',
+	'Face sign-in is not on yet in your area. Ask your plant manager.':
+		'आपके एरिया में फेस साइन-इन अभी चालू नहीं है। अपने प्लांट मैनेजर से पूछें।',
 	'This phone is already signed in as {pump}.': 'यह फ़ोन पहले से {pump} से साइन इन है।',
 	'This phone is signed in to the office app. This page is for pump operators.':
 		'यह फ़ोन ऑफिस ऐप में साइन इन है। यह पेज पंप ऑपरेटर के लिए है।',

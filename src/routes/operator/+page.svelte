@@ -19,6 +19,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import RdcLogo from '$lib/components/RdcLogo.svelte';
 	import PumpInstall from '$lib/components/PumpInstall.svelte';
+	import SelfieCamera from '$lib/components/SelfieCamera.svelte';
 	import Search from '@lucide/svelte/icons/search';
 	import { askForPosition } from '$lib/pumpLocation';
 	import { loadPumpLang, pumpLang, setPumpHindi, t } from '$lib/pumpLang.svelte';
@@ -109,19 +110,42 @@
 			window.removeEventListener('beforeinstallprompt', keepPrompt);
 	});
 
+	// The front camera opens inside the page (SelfieCamera). A phone where it cannot open uses the
+	// phone's own camera picker from the next tap (a picker opened without a tap is blocked).
+	let cameraOpen = $state(false);
+	let cameraFailed = $state(false);
 	function takePhoto() {
+		if (!cameraFailed && typeof navigator.mediaDevices?.getUserMedia === 'function') {
+			cameraOpen = true;
+			return;
+		}
+		pickFile();
+	}
+	function pickFile() {
 		if (fileInput) {
 			fileInput.value = '';
 			fileInput.click();
 		}
 	}
+	function cameraDidNotOpen() {
+		cameraOpen = false;
+		cameraFailed = true;
+		message = 'The camera did not open. Tap Take my photo again.';
+	}
 
 	async function photoTaken(event: Event) {
 		const file = (event.currentTarget as HTMLInputElement).files?.[0];
-		if (!file) return;
-		photo = await preparePhoto(file);
+		if (file) await usePhoto(file);
+	}
+
+	// The photo and a spinner show at once; shrinking a big photo can take a few seconds.
+	async function usePhoto(file: File) {
+		cameraOpen = false;
+		message = '';
 		if (preview) URL.revokeObjectURL(preview);
-		preview = URL.createObjectURL(photo);
+		preview = URL.createObjectURL(file);
+		step = 'checking';
+		photo = await preparePhoto(file);
 		await signIn();
 	}
 
@@ -363,6 +387,14 @@
 		aria-hidden="true"
 	/>
 
+	{#if cameraOpen}
+		<SelfieCamera
+			onphoto={(file) => void usePhoto(file)}
+			oncancel={() => (cameraOpen = false)}
+			onfail={cameraDidNotOpen}
+		/>
+	{/if}
+
 	<main>
 		{#if step === 'start'}
 			{#if data.otherLogin}
@@ -375,6 +407,7 @@
 					<a class="big big--secondary" href={resolve('/pump')}>{t('Open attendance')}</a>
 				</div>
 			{/if}
+			{#if message && cameraFailed}<p class="note" role="status">{t(message)}</p>{/if}
 			<section class="step" aria-labelledby="start-title">
 				<div class="picture"><UserRound size={72} aria-hidden="true" /></div>
 				<h1 id="start-title">{t('Pump operator: take your photo')}</h1>
@@ -483,7 +516,11 @@
 							</li>
 						{:else}
 							<li class="small">
-								{plantsLoaded ? t('No plant found. Try another name.') : t('Loading the plants')}
+								{!plantsLoaded
+									? t('Loading the plants')
+									: plants.length
+										? t('No plant found. Try another name.')
+										: t('Face sign-in is not on yet in your area. Ask your plant manager.')}
 							</li>
 						{/each}
 					</ul>
@@ -587,7 +624,11 @@
 			</section>
 		{:else}
 			<section class="step" data-testid="operator-problem">
-				<div class="picture picture--no"><X size={72} aria-hidden="true" /></div>
+				{#if step === 'problem' && preview}<img class="face" src={preview} alt="" />{:else}<div
+						class="picture picture--no"
+					>
+						<X size={72} aria-hidden="true" />
+					</div>{/if}
 				<h1>
 					{step === 'not_on'
 						? t('Face sign-in is not on yet for your area')

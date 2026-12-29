@@ -542,6 +542,7 @@ Areas with `location_check_enabled` (Mumbai first) compare the operator's phone 
 | OSI-09 | Operator link at 390 | Start (with the install steps before any sign-in), unknown, register with the plant search list (Send waits for a plant), waiting; the plant manager approves on their phone; the waiting phone shows Install app and opens attendance with the operator's face on top | 1 | P0 | Covered |
 | OSI-10 | Wrong plant fixed | A plant manager sends a request on to another listed plant (not to an unlisted one, not someone else's request); the phone's waiting answer names the new plant; the new plant registers it at any pump of the Area (another Area refused); Change pump reaches every pump of the Area; Add stays with own pumps; a withdrawn request disappears | 1 | P1 | Covered |
 | OSI-11 | Wrong plant at 390 | Request card: the Area's pumps grouped by plant, Not our plant with the plant search, sent on; Move them here opens the photo step with its explanation; the phone waits naming the plant, Wrong plant? Change it goes back to the plant list and takes the request back | 1 | P2 | Covered |
+| OSI-12 | Front camera | Take my photo opens the front camera in the page (shutter ready), the photo shows at once after the shutter (also on the could-not-check screen); a phone whose camera is refused says so and the next tap opens the phone's picker | 1 | P2 | Covered |
 
 ### ACC: model accuracy (Tier 3, existing gate)
 

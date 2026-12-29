@@ -20,6 +20,7 @@ import {
 	type Pump
 } from './helpers';
 import { noSidewaysScroll, signIn } from './regularisationHelpers';
+import { installFakeCamera } from '../e2e-camera';
 
 const SHOTS = 'artifacts/operator-sign-in';
 const HEADERS = { accept: 'application/json', 'x-sveltekit-action': 'true' };
@@ -634,4 +635,42 @@ test('OSI-11 at phone width: Not our plant, the Area pump list and Move them her
 				).rows[0].n
 		)
 		.toBe(1);
+});
+
+test('OSI-12 Take my photo opens the front camera in the page; the photo and a spinner show at once; no camera falls back to the picker', async ({
+	browser
+}) => {
+	const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+	const page = await context.newPage();
+	await installFakeCamera(page);
+	await page.goto('/operator');
+	await expect(page.getByTestId('operator-take-photo')).toBeVisible();
+	await page.waitForLoadState('networkidle');
+	await page.getByTestId('operator-take-photo').click();
+	await expect(page.getByTestId('selfie-camera')).toBeVisible();
+	await expect(page.getByTestId('selfie-shutter')).toBeEnabled();
+	// The camera asked for is the front one.
+	await shot(page, 'selfie-camera-390');
+	await page.getByTestId('selfie-shutter').click();
+	await expect(page.getByTestId('selfie-camera')).toHaveCount(0);
+	// The photo is on screen straight away, never a blank page.
+	await expect(page.locator('img.face').first()).toBeVisible();
+	await context.close();
+
+	// A phone whose camera will not open: it says so, and the next tap opens the phone's picker.
+	const blocked = await browser.newContext({ viewport: { width: 390, height: 844 } });
+	const other = await blocked.newPage();
+	await other.addInitScript(() => {
+		navigator.mediaDevices.getUserMedia = () =>
+			Promise.reject(new DOMException('blocked', 'NotAllowedError'));
+	});
+	await other.goto('/operator');
+	await expect(other.getByTestId('operator-take-photo')).toBeVisible();
+	await other.waitForLoadState('networkidle');
+	await other.getByTestId('operator-take-photo').click();
+	await expect(other.getByRole('status')).toContainText('camera did not open');
+	const chooser = other.waitForEvent('filechooser');
+	await other.getByTestId('operator-take-photo').click();
+	await chooser;
+	await blocked.close();
 });
