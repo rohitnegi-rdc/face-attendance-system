@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.0.8 - 2026-12-29
+- Pump screens and the operator link open in English; admins tick Areas
+  for Hindi in Settings (migration 066).
+- New operators pick their plant from a search list; requests go only to
+  that plant's plant managers, never admins. Not our plant forwards a
+  request; Wrong plant? Change it on the phone (migration 065).
+- Change pump and request registration list every pump of the Area.
+  Visible Move them here button. Install steps on the first screen.
+
 ## v0.0.7 - 2026-12-28
 - Operator face sign-in: one link (/operator) for every operator; their
   photo opens their pump, no pump ID or password. Off in every Area until
