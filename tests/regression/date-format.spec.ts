@@ -57,7 +57,7 @@ test('UI-14 the pump screen shows the date bold at the top right, labelled', asy
 	await openPumpScreen(page);
 	const date = page.getByTestId('heading-date');
 	await expect(date.locator('strong')).toHaveText(ist);
-	await expect(date.locator('span')).toContainText('आज ·');
+	await expect(date.locator('span')).toContainText('Today ·');
 	expect(await date.locator('strong').evaluate((el) => getComputedStyle(el).fontWeight)).toBe(
 		'800'
 	);

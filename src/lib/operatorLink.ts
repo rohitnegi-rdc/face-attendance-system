@@ -9,14 +9,16 @@ export const PHOTO_STORAGE_KEY = 'operator-signin-photo';
 export const PHOTO_FRESH_MS = 10 * 60 * 1000;
 
 // How this phone puts the app on its home screen. 'android': Chrome offered its install prompt (set
-// when the browser fires beforeinstallprompt). 'ios': Apple allows no button, the screen shows the
-// Share steps. 'menu': an Android browser that has not offered it, the browser menu does it.
+// when the browser fires beforeinstallprompt, on a phone or a computer). 'ios': Apple allows no
+// button, the screen shows the Share steps. 'menu': an Android browser, or Chrome or Edge on a
+// computer, that has not offered it: the browser menu does it. Other computer browsers cannot.
 export type InstallKind = 'installed' | 'android' | 'ios' | 'menu' | 'none';
 
 export function installKind(userAgent: string, standalone: boolean): InstallKind {
 	if (standalone) return 'installed';
 	if (/iPhone|iPad|iPod/i.test(userAgent)) return 'ios';
 	if (/Android/i.test(userAgent)) return 'menu';
+	if (/Chrome\/|Edg\//.test(userAgent)) return 'menu';
 	return 'none';
 }
 

@@ -5,7 +5,9 @@ import { test, expect, type Page } from '@playwright/test';
 import { BASE_URL, PASSWORD, createArea, createPump, db } from './helpers';
 
 async function newPumpOnScreen(page: Page) {
-	const { plantId } = await createArea();
+	// An Area ticked for Hindi: the guide is checked in Hindi first, then switched to English.
+	const { areaId, plantId } = await createArea();
+	await db.query('UPDATE areas SET pump_english = false WHERE id = $1', [areaId]);
 	const pump = await createPump(plantId, undefined, { guideDone: false });
 	const response = await page.request.post('/api/auth/login', {
 		data: { email: pump.email, password: PASSWORD },
@@ -122,7 +124,9 @@ test('UI-13 the guide is the four steps, in Hindi and English, with the help foo
 	page
 }, testInfo) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	const { plantId } = await createArea();
+	// An Area ticked for Hindi: the guide is checked in Hindi first, then switched to English.
+	const { areaId, plantId } = await createArea();
+	await db.query('UPDATE areas SET pump_english = false WHERE id = $1', [areaId]);
 	const pump = await createPump(plantId, undefined, { guideDone: false });
 	const response = await page.request.post('/api/auth/login', {
 		data: { email: pump.email, password: PASSWORD },

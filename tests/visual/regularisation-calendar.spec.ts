@@ -104,7 +104,11 @@ async function mock(page: Page, crew: object = PARTIAL) {
 async function open(page: Page, width: number, height: number, english = false, crew?: object) {
 	const { plantId } = await createArea();
 	const pump = await createPump(plantId);
-	if (english) await page.addInitScript(() => localStorage.setItem('pump-lang', 'en'));
+	// English is the default since 2026-12-29: the Hindi baselines set Hindi on the phone.
+	await page.addInitScript(
+		(lang) => localStorage.setItem('pump-lang', lang),
+		english ? 'en' : 'hi'
+	);
 	await page.setViewportSize({ width, height });
 	await mock(page, crew);
 	await signIn(page, pump.email);
@@ -122,10 +126,14 @@ test.describe('phone, 390 px', () => {
 	test('every state in Hindi, with room to tap and no sideways scroll', async ({ page }) => {
 		await open(page, 390, 844);
 		await expect(sheet(page)).toHaveScreenshot('calendar-hindi.png');
-		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-		for (const box of await page.getByTestId('reg-cal-day').evaluateAll((els) =>
-			els.map((el) => el.getBoundingClientRect()).map((r) => [r.width, r.height])
-		)) {
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			390
+		);
+		for (const box of await page
+			.getByTestId('reg-cal-day')
+			.evaluateAll((els) =>
+				els.map((el) => el.getBoundingClientRect()).map((r) => [r.width, r.height])
+			)) {
 			expect(box[0]).toBeGreaterThanOrEqual(48);
 			expect(box[1]).toBeGreaterThanOrEqual(48);
 		}
@@ -182,7 +190,9 @@ test.describe('phone, 390 px', () => {
 		await expect(page.getByTestId('reg-face')).toHaveCount(27);
 		const box = await sheet(page).boundingBox();
 		expect(box!.height).toBeLessThanOrEqual(844);
-		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			390
+		);
 		await expect(sheet(page)).toHaveScreenshot('step-who-27.png');
 	});
 

@@ -22,6 +22,13 @@ const allowed = (plant: string) =>
 	`($1 = 'admin' OR EXISTS (SELECT 1 FROM manager_plants mp
 	  WHERE mp.plant_id = ${plant} AND mp.manager_id = $2::uuid))`;
 
+// A pump an operator can be sent to: any pump in an Area where the viewer has a plant. Operators
+// and gangs move between the pumps of an Area; seeing and editing operators stays with their plants.
+const inArea = (plant: string) =>
+	`($1 = 'admin' OR EXISTS (SELECT 1 FROM plants tp JOIN plants mine ON mine.area_id = tp.area_id
+	  JOIN manager_plants mp ON mp.plant_id = mine.id
+	  WHERE tp.id = ${plant} AND mp.manager_id = $2::uuid))`;
+
 // An operator's name: the one typed here, else the name the worker already has at their pump.
 const NAME = `COALESCE(o.name, (SELECT p.name FROM persons p
 	WHERE p.operator_id = o.id AND p.name IS NOT NULL
@@ -77,7 +84,7 @@ export async function listOperators(viewer: Viewer, url: URL) {
 	const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
 	const area = url.searchParams.get('area') ?? '';
 	const plant = url.searchParams.get('plant') ?? '';
-	const [operators, pumps, moves] = await Promise.all([
+	const [operators, pumps, targetPumps, moves] = await Promise.all([
 		query<OperatorRow>(
 			`SELECT * FROM (${VISIBLE}) v WHERE v.mine OR v.seen_mine
 			 ORDER BY (v.seen_pump_id IS NULL), v.area_name, v.plant_name, v.pump_code, v.name NULLS LAST, v.id`,
@@ -88,6 +95,15 @@ export async function listOperators(viewer: Viewer, url: URL) {
 			        a.name AS area_name
 			 FROM pumps pu JOIN plants pl ON pl.id = pu.plant_id JOIN areas a ON a.id = pl.area_id
 			 WHERE ${allowed('pl.id')} ORDER BY a.name, pl.name, pu.pump_code`,
+			[viewer.role, viewer.id]
+		),
+		// Every pump an operator can be sent to, the viewer's own plants first.
+		query<PumpRow & { mine: boolean }>(
+			`SELECT pu.id, pu.pump_code, pl.id AS plant_id, pl.name AS plant_name, a.id AS area_id,
+			        a.name AS area_name, ${allowed('pl.id')} AS mine
+			 FROM pumps pu JOIN plants pl ON pl.id = pu.plant_id JOIN areas a ON a.id = pl.area_id
+			 WHERE ${inArea('pl.id')}
+			 ORDER BY ${allowed('pl.id')} DESC, a.name, pl.name, pu.pump_code`,
 			[viewer.role, viewer.id]
 		),
 		// The latest move of each operator, not the first registration.
@@ -128,6 +144,7 @@ export async function listOperators(viewer: Viewer, url: URL) {
 		// Pumps where nobody is registered yet, so a gap in the list is seen.
 		withoutOperator: pumps.filter((p) => !withOperator.has(p.id) && matches(p)),
 		pumps,
+		targetPumps,
 		areas,
 		plants,
 		filters: { q, area: areaShown, plant: plantShown }
@@ -211,6 +228,15 @@ async function inTransaction<T>(work: (client: PoolClient) => Promise<T>) {
 	} finally {
 		client.release();
 	}
+}
+
+// A pump in the viewer's Areas (inArea): where an operator can be added, moved or registered.
+async function pumpInArea(viewer: Viewer, pumpId: string) {
+	if (!UUID_PATTERN.test(pumpId)) return null;
+	return queryOne<{ id: string; pump_code: string }>(
+		`SELECT pu.id, pu.pump_code FROM pumps pu WHERE pu.id = $3 AND ${inArea('pu.plant_id')}`,
+		[viewer.role, viewer.id, pumpId]
+	);
 }
 
 async function pumpInScope(viewer: Viewer, pumpId: string) {
@@ -367,7 +393,7 @@ const saved = (message: string) => ({ formKind: 'edit', success: true, message }
 async function move({ request, locals }: RequestEvent) {
 	const viewer = locals.user!;
 	const form = await request.formData();
-	const pump = await pumpInScope(viewer, String(form.get('pump') ?? ''));
+	const pump = await pumpInArea(viewer, String(form.get('pump') ?? ''));
 	if (!pump) return refused(400, 'Choose the pump.');
 	return inTransaction(async (client) => {
 		const operator = await visible(client, viewer, String(form.get('operator') ?? ''));
@@ -443,5 +469,5 @@ async function signOutPhone({ request, locals }: RequestEvent) {
 // The pages add the actions of step 4 (operatorRequests.ts) beside these.
 export const operatorActions = { add, move, rename, remove, signOutPhone };
 
-export { actorName, audit, allowed, inTransaction, pumpInScope, setPump, NAME };
+export { actorName, audit, allowed, inTransaction, pumpInArea, pumpInScope, setPump, NAME };
 export type { Viewer };

@@ -14,7 +14,7 @@
 	let {
 		userEmail = '',
 		guideDone = true,
-		english = false,
+		english = true,
 		operator = null,
 		children
 	} = $props<{

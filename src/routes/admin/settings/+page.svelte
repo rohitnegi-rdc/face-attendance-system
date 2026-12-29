@@ -45,10 +45,10 @@
 		[...data.digestAreas].sort((a, b) => Number(b.gangs) - Number(a.gangs))
 	);
 	const englishOrder = $derived(
-		[...data.digestAreas].sort((a, b) => Number(b.english) - Number(a.english))
+		[...data.digestAreas].sort((a, b) => Number(a.english) - Number(b.english))
 	);
 	const englishAreas = $derived(
-		data.digestAreas.filter((area) => area.english).map((area) => area.name)
+		data.digestAreas.filter((area) => !area.english).map((area) => area.name)
 	);
 	const gangAreas = $derived(
 		data.digestAreas.filter((area) => area.gangs).map((area) => area.name)
@@ -170,11 +170,11 @@
 		<p class="supporting-text">
 			Every morning at 9 am, one email per ticked area with the attendance of the day before: full
 			shift, start only and end only for every Active and Idle pump (set at Pump status), an Active
-			pump with no one counted in red (an Idle pump has no work, so it is not), and each missed day request with its reason and where it stands.
-			It goes to the admins and the area's monitors, with a copy to everyone on the global CC, the
-			area's own CC, and the business heads, business managers and plant managers of its plants, and
-			no one else. It also counts, per plant manager, the shift starts sent away from the pump that
-			still wait for their approval.
+			pump with no one counted in red (an Idle pump has no work, so it is not), and each missed day
+			request with its reason and where it stands. It goes to the admins and the area's monitors,
+			with a copy to everyone on the global CC, the area's own CC, and the business heads, business
+			managers and plant managers of its plants, and no one else. It also counts, per plant manager,
+			the shift starts sent away from the pump that still wait for their approval.
 		</p>
 		{#if data.digestFirstDay}
 			<p class="supporting-text" data-testid="digest-first">
@@ -503,19 +503,19 @@
 			use:enhance
 		>
 			<fieldset class="area-picks">
-				<legend>Open pump screens in English in these areas</legend>
+				<legend>Open pump screens in Hindi in these areas</legend>
 				<div class="area-list">
 					{#each englishOrder as area (area.id)}
 						<label class="area-pick"
-							><input type="checkbox" name="area" value={area.id} checked={area.english} />
+							><input type="checkbox" name="area" value={area.id} checked={!area.english} />
 							{area.name}</label
 						>
 					{/each}
 				</div>
 			</fieldset>
 			<p class="supporting-text" data-testid="pump-language-now">
-				{#if englishAreas.length}English for: <strong>{englishAreas.join(', ')}</strong>. Every
-					other area opens in Hindi.{:else}<strong>Every pump screen opens in Hindi.</strong>{/if}
+				{#if englishAreas.length}Hindi for: <strong>{englishAreas.join(', ')}</strong>. Every other
+					area opens in English.{:else}<strong>Every pump screen opens in English.</strong>{/if}
 			</p>
 			<button type="submit" class="button button--primary">Save areas</button>
 		</form>

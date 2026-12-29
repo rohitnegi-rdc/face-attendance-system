@@ -257,7 +257,7 @@ test('OPL-06 the page on a phone: add, question, move, name, remove; not for a m
 
 	// Someone from another plant: the question shows both photos, and one tap moves them.
 	await page.getByTestId('operator-add').click();
-	await form.getByLabel('Pump').selectOption(b.id);
+	await form.locator(`input[name="pump"][value="${b.id}"]`).check();
 	await send([mover], 'face-man_38.jpg');
 	await expect(page.getByTestId('operator-match')).toContainText(
 		`Already an operator at ${away.code}`
@@ -271,7 +271,7 @@ test('OPL-06 the page on a phone: add, question, move, name, remove; not for a m
 
 	const card = page.getByTestId('operator-card').filter({ hasText: 'Ramesh Kumar' });
 	await card.getByTestId('operator-change-pump').click();
-	await card.getByLabel('New pump').selectOption(b.id);
+	await card.locator(`input[name="pump"][value="${b.id}"]`).check();
 	await shot(page, 'change-pump-390');
 	await card.getByTestId('operator-move-save').click();
 	await expect(card).toContainText(`Moved from ${a.code}`);

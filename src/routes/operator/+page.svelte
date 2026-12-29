@@ -18,6 +18,8 @@
 	import UserRound from '@lucide/svelte/icons/user-round';
 	import X from '@lucide/svelte/icons/x';
 	import RdcLogo from '$lib/components/RdcLogo.svelte';
+	import PumpInstall from '$lib/components/PumpInstall.svelte';
+	import Search from '@lucide/svelte/icons/search';
 	import { askForPosition } from '$lib/pumpLocation';
 	import { loadPumpLang, pumpLang, setPumpHindi, t } from '$lib/pumpLang.svelte';
 	import {
@@ -54,7 +56,22 @@
 	let name = $state('');
 	let typedName = $state('');
 	let rejectReason = $state<string | null>(null);
-	let sentToAdmins = $state(false);
+	// The plant the new operator works at, picked from a search list (operatorRequests.ts joinPlants).
+	type JoinPlant = { id: string; name: string; area: string; km: number | null };
+	let plants = $state<JoinPlant[]>([]);
+	let plantsLoaded = $state(false);
+	let plantQuery = $state('');
+	let plantId = $state('');
+	let sentTo = $state('');
+	let position = $state<GeolocationPosition | null>(null);
+	const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
+	const shownPlants = $derived.by(() => {
+		const words = plantQuery.toLowerCase().split(/\s+/).map(plain).filter(Boolean);
+		return plants
+			.filter((p) => words.every((w) => plain(`${p.name} ${p.area}`).includes(w)))
+			.slice(0, 40);
+	});
+	const chosenPlant = $derived(plants.find((p) => p.id === plantId) ?? null);
 	let install = $state<InstallKind>('none');
 	let installed = $state(false);
 	let fileInput = $state<HTMLInputElement>();
@@ -72,7 +89,7 @@
 	}
 
 	onMount(() => {
-		loadPumpLang(true);
+		loadPumpLang(false);
 		install = installKind(
 			navigator.userAgent,
 			Boolean(window.matchMedia?.('(display-mode: standalone)').matches)
@@ -152,7 +169,7 @@
 		pumpCode?: string;
 		name?: string | null;
 		secret?: string;
-		toAdmins?: boolean;
+		plant?: string;
 		reason?: string | null;
 	}) {
 		if (answer.result === 'signed_in') {
@@ -173,7 +190,7 @@
 		}
 		if (answer.result === 'sent' && answer.secret) {
 			localStorage.setItem(REQUEST_STORAGE_KEY, answer.secret);
-			sentToAdmins = Boolean(answer.toAdmins);
+			sentTo = answer.plant ?? chosenPlant?.name ?? '';
 			step = 'waiting';
 			startPolling();
 			return;
@@ -191,7 +208,11 @@
 			step = 'start';
 			return;
 		}
-		if (answer.result === 'waiting') return;
+		if (answer.result === 'waiting') {
+			// A plant manager may have sent it on to another plant.
+			if (answer.plant) sentTo = answer.plant;
+			return;
+		}
 		message = answer.message ?? '';
 		step = (
 			['again', 'unknown', 'not_on', 'pump_off', 'slow_down'].includes(answer.result)
@@ -200,19 +221,44 @@
 		) as Step;
 	}
 
-	async function sendRequest() {
-		if (!photo) return;
-		step = 'sending';
-		const body = new FormData();
-		body.append('photo', photo, 'operator.jpg');
-		if (typedName.trim()) body.append('name', typedName.trim());
-		const position = await askForPosition(navigator.geolocation, async () => {
+	async function loadPlants() {
+		try {
+			const response = await fetch(resolve('/api/operator/plants'), {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(
+					position ? { lat: position.coords.latitude, lng: position.coords.longitude } : {}
+				)
+			});
+			if (response.ok) plants = (await response.json()).plants ?? [];
+		} catch {
+			// No network: the list stays as it was; sending shows the network problem.
+		}
+		plantsLoaded = true;
+	}
+
+	// The list comes at once by name; once the phone gives its position the nearest plants go first.
+	async function openRegister() {
+		step = 'register';
+		if (!plants.length) await loadPlants();
+		if (position) return;
+		position = await askForPosition(navigator.geolocation, async () => {
 			try {
 				return (await navigator.permissions.query({ name: 'geolocation' })).state;
 			} catch {
 				return null;
 			}
 		});
+		if (position) await loadPlants();
+	}
+
+	async function sendRequest() {
+		if (!photo || !plantId) return;
+		step = 'sending';
+		const body = new FormData();
+		body.append('photo', photo, 'operator.jpg');
+		body.append('plant', plantId);
+		if (typedName.trim()) body.append('name', typedName.trim());
 		if (position) {
 			body.append('lat', String(position.coords.latitude));
 			body.append('lng', String(position.coords.longitude));
@@ -243,10 +289,33 @@
 		if (poll) clearInterval(poll);
 		poll = undefined;
 	}
-	function cancelRequest() {
+	// Takes the request back on the server too, so the plant managers stop seeing it.
+	async function withdraw() {
 		stopPolling();
+		const secret = localStorage.getItem(REQUEST_STORAGE_KEY);
 		localStorage.removeItem(REQUEST_STORAGE_KEY);
+		if (!secret) return;
+		try {
+			await fetch(resolve('/api/operator/request/withdraw'), {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ secret })
+			});
+		} catch {
+			// No network: the request closes by itself after 7 days, or a new one replaces it.
+		}
+	}
+	async function cancelRequest() {
+		await withdraw();
 		step = 'start';
+	}
+	// Wrong plant: back to the plant list with the same photo and name.
+	async function changePlant() {
+		await withdraw();
+		plantId = '';
+		plantQuery = '';
+		if (photo) await openRegister();
+		else step = 'start';
 	}
 
 	async function installApp() {
@@ -319,6 +388,7 @@
 					<Camera size={32} aria-hidden="true" />{t('Take my photo')}
 				</button>
 			</section>
+			<PumpInstall />
 		{:else if step === 'checking' || step === 'sending'}
 			<section class="step" aria-live="polite">
 				{#if preview}<img class="face" src={preview} alt="" />{/if}
@@ -340,7 +410,7 @@
 					<button
 						class="big big--secondary"
 						type="button"
-						onclick={() => (step = 'register')}
+						onclick={openRegister}
 						data-testid="operator-register"
 					>
 						<UserPlus size={28} aria-hidden="true" />{t('I am a new operator')}
@@ -352,12 +422,7 @@
 				{#if preview}<img class="face" src={preview} alt="" />{/if}
 				<h1>{t('Your face is not registered yet')}</h1>
 				<p>{t('Send a request. Your plant manager chooses your pump.')}</p>
-				<button
-					class="big"
-					type="button"
-					onclick={() => (step = 'register')}
-					data-testid="operator-register"
-				>
+				<button class="big" type="button" onclick={openRegister} data-testid="operator-register">
 					<UserPlus size={32} aria-hidden="true" />{t('Register as operator')}
 				</button>
 				<button class="big big--secondary" type="button" onclick={takePhoto}>
@@ -379,11 +444,66 @@
 						data-testid="operator-request-name"
 					/>
 				</label>
-				<p class="with-icon">
-					<MapPin size={24} aria-hidden="true" />
-					<span>{t('Allow location, so the request goes to the plant near you.')}</span>
-				</p>
-				<button class="big" type="button" onclick={sendRequest} data-testid="operator-send-request">
+				<fieldset class="plants" data-testid="operator-plants">
+					<legend>{t('Your plant')}</legend>
+					<label class="plant-search">
+						<Search size={22} aria-hidden="true" />
+						<input
+							type="search"
+							bind:value={plantQuery}
+							placeholder={t('Search plant name')}
+							aria-label={t('Search plant name')}
+							autocomplete="off"
+							data-testid="operator-plant-search"
+						/>
+					</label>
+					{#if !position}
+						<p class="with-icon small">
+							<MapPin size={20} aria-hidden="true" />
+							<span>{t('Allow location to see the plants near you first.')}</span>
+						</p>
+					{/if}
+					<ul class="plant-list" role="list">
+						{#each shownPlants as plant (plant.id)}
+							<li>
+								<button
+									type="button"
+									class="plant"
+									class:plant--chosen={plant.id === plantId}
+									aria-pressed={plant.id === plantId}
+									onclick={() => (plantId = plant.id)}
+									data-testid="operator-plant"
+								>
+									<span class="plant__name">{plant.name}</span>
+									<span class="plant__area"
+										>{plant.area}{plant.km !== null ? ` · ${plant.km} km` : ''}</span
+									>
+									{#if plant.id === plantId}<Check size={26} aria-hidden="true" />{/if}
+								</button>
+							</li>
+						{:else}
+							<li class="small">
+								{plantsLoaded ? t('No plant found. Try another name.') : t('Loading the plants')}
+							</li>
+						{/each}
+					</ul>
+				</fieldset>
+				{#if chosenPlant}
+					<p class="with-icon" data-testid="operator-plant-chosen">
+						<Check size={24} aria-hidden="true" /><span
+							>{t('Request goes to the plant managers of {plant}.', {
+								plant: chosenPlant.name
+							})}</span
+						>
+					</p>
+				{/if}
+				<button
+					class="big"
+					type="button"
+					onclick={sendRequest}
+					disabled={!plantId}
+					data-testid="operator-send-request"
+				>
 					<Check size={32} aria-hidden="true" />{t('Send request')}
 				</button>
 				<button class="big big--secondary" type="button" onclick={takePhoto}>
@@ -395,10 +515,18 @@
 				<div class="picture picture--wait"><Clock size={72} aria-hidden="true" /></div>
 				<h1>{t('Request sent. Waiting for your plant manager.')}</h1>
 				<p>
-					{sentToAdmins
-						? t('It went to the admin. Tell your plant manager you sent it.')
-						: t('Keep this page open. Your pump opens by itself when they choose it.')}
+					{sentTo ? t('Sent to the plant managers of {plant}.', { plant: sentTo }) + ' ' : ''}{t(
+						'Keep this page open. Your pump opens by itself when they choose it.'
+					)}
 				</p>
+				{#if sentTo}
+					<button
+						class="big big--secondary"
+						type="button"
+						onclick={changePlant}
+						data-testid="operator-change-plant">{t('Wrong plant? Change it')}</button
+					>
+				{/if}
 				<button class="link" type="button" onclick={cancelRequest} data-testid="operator-cancel"
 					>{t('Cancel the request')}</button
 				>
@@ -697,6 +825,88 @@
 		border: 1px solid var(--brand-steel);
 		border-radius: var(--radius-md);
 		font-size: var(--text-lg);
+	}
+	.plants {
+		display: grid;
+		gap: var(--space-2);
+		width: 100%;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		text-align: left;
+	}
+	.plants legend {
+		margin-bottom: var(--space-1);
+		font-weight: 700;
+		font-size: var(--text-lg);
+	}
+	.plant-search {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: 3.25rem;
+		padding: 0 var(--space-3);
+		background: var(--brand-white);
+		border: 2px solid var(--brand-steel);
+		border-radius: var(--radius-md);
+	}
+	.plant-search:focus-within {
+		border-color: var(--brand-teal);
+	}
+	.plant-search input {
+		flex: 1;
+		min-width: 0;
+		min-height: 3rem;
+		border: 0;
+		outline: none;
+		background: transparent;
+		font-size: var(--text-lg);
+	}
+	.plant-list {
+		display: grid;
+		gap: var(--space-2);
+		max-height: 18rem;
+		margin: 0;
+		padding: 0;
+		overflow-y: auto;
+		list-style: none;
+		overscroll-behavior: contain;
+	}
+	.plant {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		align-items: center;
+		width: 100%;
+		min-height: 3.5rem;
+		padding: var(--space-2) var(--space-3);
+		color: var(--ink-strong);
+		text-align: left;
+		background: var(--brand-white);
+		border: 1px solid var(--brand-mist);
+		border-radius: var(--radius-md);
+		cursor: pointer;
+	}
+	.plant--chosen {
+		background: var(--primary-tint);
+		border: 2px solid var(--brand-teal);
+	}
+	.plant__name {
+		font-weight: 700;
+		font-size: var(--text-lg);
+	}
+	.plant__area {
+		grid-column: 1;
+		color: var(--ink-muted);
+		font-size: var(--text-sm);
+	}
+	.plant :global(svg) {
+		grid-column: 2;
+		grid-row: 1 / span 2;
+		color: var(--brand-teal);
+	}
+	.big:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
 	}
 	.step .pump-code {
 		font-size: 2rem;

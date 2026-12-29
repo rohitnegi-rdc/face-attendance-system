@@ -2,8 +2,8 @@
 // and the manifest names the app with its icons (the reminders use them).
 // APP-02: a phone that opens the pump screen in a browser tab sees "Put the app on your phone"
 // (PumpInstall.svelte, back since 2026-12-28 at the user's request): the Share steps on an iPhone,
-// the menu steps on Android until Chrome offers its own button. A computer never sees it, and
-// Later hides it for the rest of that tab.
+// the menu steps on Android and on Chrome or Edge on a computer until the browser offers its own
+// button. Later hides it for the rest of that tab.
 import { expect, test, type Browser } from '@playwright/test';
 import { BASE_URL, PASSWORD, createArea, createPump } from './helpers';
 
@@ -61,7 +61,7 @@ test('APP-01 manifest and icons make the pump screen installable', async ({ requ
 	}
 });
 
-test('APP-01 the RDC logo on sign in and in the pump header, no install card on a computer', async ({
+test('APP-01 the RDC logo on sign in and in the pump header, and Chrome on a computer gets the install steps too', async ({
 	page
 }, testInfo) => {
 	await page.setViewportSize({ width: 390, height: 844 });
@@ -84,7 +84,8 @@ test('APP-01 the RDC logo on sign in and in the pump header, no install card on 
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
 		true
 	);
-	await expect(page.getByTestId('pump-install')).toHaveCount(0);
+	// Chrome on a computer: the browser menu installs it (Firefox and others: nothing).
+	await expect(page.getByTestId('pump-install-menu')).toBeVisible();
 	await page.screenshot({ path: testInfo.outputPath('pump-header-390.png') });
 });
 

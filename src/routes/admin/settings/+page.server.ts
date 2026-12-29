@@ -239,8 +239,8 @@ export const actions: Actions = {
 				: 'Saved. No area runs gangs now.'
 		};
 	},
-	// Which Areas' pump screens open in English (areas.pump_english, migration 057); the rest open
-	// in Hindi. A phone where someone tapped EN or हिंदी keeps that choice (pumpLang.svelte.ts).
+	// Which Areas' pump screens open in Hindi (ticked: areas.pump_english false, migrations 057 and
+	// 066); the rest open in English. A phone where someone tapped EN or हिंदी keeps that choice (pumpLang.svelte.ts).
 	pumpLanguageAreas: async ({ request, locals }) => {
 		const ticked = (await request.formData()).getAll('area').map(String);
 		const adminId = locals.user!.id;
@@ -249,15 +249,15 @@ export const actions: Actions = {
 		try {
 			await client.query('BEGIN');
 			const { rows: before } = await client.query(
-				'SELECT name FROM areas WHERE pump_english ORDER BY name'
+				'SELECT name FROM areas WHERE NOT pump_english ORDER BY name'
 			);
 			const { rows } = await client.query(
-				`UPDATE areas SET pump_english = (id::text = ANY($1::text[]))
+				`UPDATE areas SET pump_english = NOT (id::text = ANY($1::text[]))
 				 RETURNING name, pump_english`,
 				[ticked]
 			);
 			names = rows
-				.filter((r) => r.pump_english)
+				.filter((r) => !r.pump_english)
 				.map((r) => r.name)
 				.sort();
 			await client.query(
@@ -280,8 +280,8 @@ export const actions: Actions = {
 			formKind: 'pump-language',
 			success: true,
 			message: names.length
-				? `Saved. Pump screens open in English for ${names.join(', ')}.`
-				: 'Saved. Every pump screen opens in Hindi now.'
+				? `Saved. Pump screens open in Hindi for ${names.join(', ')}.`
+				: 'Saved. Every pump screen opens in English now.'
 		};
 	},
 	// The same-day cross-pump fraud check (worker/index.js): off by default since 2026-11-21.

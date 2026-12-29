@@ -1,13 +1,14 @@
-// Pump screen language: Hindi (default) or English. Hindi is written in Devanagari and keeps the
+// Pump screen language: English (default since 2026-12-29) or Hindi. Hindi is written in Devanagari and keeps the
 // everyday English work words (shift, photo, operator, pump) as they are said, so every pump crew
 // can read it. Only the pump screens use this. Text without a Hindi entry stays in English.
 const STORAGE_KEY = 'pump-lang';
 
-export const pumpLang = $state({ hindi: true });
+export const pumpLang = $state({ hindi: false });
 
-// The pump's Area decides the default (areas.pump_english, e.g. Kerala opens in English); a choice
+// The pump's Area decides the default (areas.pump_english, English unless an admin ticked the Area
+// for Hindi); a choice
 // made on this phone with the EN / हिंदी switch wins over it.
-export function loadPumpLang(defaultHindi = true) {
+export function loadPumpLang(defaultHindi = false) {
 	try {
 		const saved = localStorage.getItem(STORAGE_KEY);
 		pumpLang.hindi = saved === 'en' ? false : saved === 'hi' ? true : defaultHindi;
@@ -87,6 +88,16 @@ const HI: Record<string, string> = {
 	'Then attendance opens with one tap from the home screen.':
 		'फिर होम स्क्रीन से एक टैप में अटेंडेंस खुलेगी।',
 	Later: 'बाद में',
+	'Your plant': 'आपका प्लांट',
+	'Search plant name': 'प्लांट का नाम खोजें',
+	'Allow location to see the plants near you first.':
+		'लोकेशन की अनुमति दें, ताकि पास के प्लांट पहले दिखें।',
+	'No plant found. Try another name.': 'कोई प्लांट नहीं मिला। दूसरा नाम लिखें।',
+	'Loading the plants': 'प्लांट आ रहे हैं',
+	'Request goes to the plant managers of {plant}.': 'रिक्वेस्ट {plant} के प्लांट मैनेजर को जाएगी।',
+	'Sent to the plant managers of {plant}.': '{plant} के प्लांट मैनेजर को भेजी गई।',
+	'Choose your plant.': 'अपना प्लांट चुनें।',
+	'Wrong plant? Change it': 'गलत प्लांट? बदलें',
 	'This phone is already signed in as {pump}.': 'यह फ़ोन पहले से {pump} से साइन इन है।',
 	'This phone is signed in to the office app. This page is for pump operators.':
 		'यह फ़ोन ऑफिस ऐप में साइन इन है। यह पेज पंप ऑपरेटर के लिए है।',

@@ -2,7 +2,7 @@
 	// "Put the app on your phone" on the pump screen, shown only while this phone opens attendance in
 	// a browser tab (not from the installed app). Android Chrome: its own install prompt behind one
 	// button. iPhone: Apple allows no button, so the Share steps as pictures. Another Android
-	// browser: the menu steps. A computer: nothing. "Later" hides it until the screen is opened
+	// browser, or Chrome or Edge on a computer: the menu steps. Other computer browsers: nothing. "Later" hides it until the screen is opened
 	// again in a new tab, like the missed day card (PumpRegularise.svelte).
 	import { onDestroy, onMount } from 'svelte';
 	import Check from '@lucide/svelte/icons/check';

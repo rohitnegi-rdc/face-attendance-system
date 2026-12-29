@@ -9,18 +9,25 @@
 	import Camera from '@lucide/svelte/icons/camera';
 	import UserRound from '@lucide/svelte/icons/user-round';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import SearchPick from '$lib/components/SearchPick.svelte';
 	import SearchField from '$lib/components/SearchField.svelte';
 	import { applyOnSelect } from '$lib/liveSearch';
 	import { formatHumanDateTime } from '$lib/date';
 	import Copy from '@lucide/svelte/icons/copy';
 	import Share2 from '@lucide/svelte/icons/share-2';
 	import type { listOperators } from '$lib/server/operators';
-	import type { linkAreas, listRequests, listStandins } from '$lib/server/operatorRequests';
+	import type {
+		joinPlants,
+		linkAreas,
+		listRequests,
+		listStandins
+	} from '$lib/server/operatorRequests';
 
 	type Data = Awaited<ReturnType<typeof listOperators>> & {
 		requests: Awaited<ReturnType<typeof listRequests>>;
 		standins: Awaited<ReturnType<typeof listStandins>>;
 		linkAreas: Awaited<ReturnType<typeof linkAreas>>;
+		joinPlants: Awaited<ReturnType<typeof joinPlants>>;
 		operatorLink: string;
 	};
 	type Match = {
@@ -45,7 +52,32 @@
 	// Plant names only help when there is more than one.
 	const manyPlants = $derived(new Set(data.pumps.map((p) => p.plant_id)).size > 1);
 
+	// Pumps an operator can be sent to: every pump in the viewer's Areas, grouped by plant, their
+	// own plants first (or the plant a request names).
+	function pumpItems(firstPlant: string | null = null) {
+		const rows = firstPlant
+			? [
+					...data.targetPumps.filter((p) => p.plant_id === firstPlant),
+					...data.targetPumps.filter((p) => p.plant_id !== firstPlant)
+				]
+			: data.targetPumps;
+		const areasShown = new Set(rows.map((p) => p.area_id)).size > 1;
+		return rows.map((p) => ({
+			id: p.id,
+			label: p.pump_code,
+			group: `${p.plant_name}${areasShown ? `, ${p.area_name}` : ''}${p.mine && base !== 'admin' ? ' (your plant)' : ''}`
+		}));
+	}
+	// A new operator is added only at the viewer's own pumps.
+	const ownPumps = $derived(new Set(data.pumps.map((p) => p.id)));
+	const plantItems = (except: string | null) =>
+		data.joinPlants
+			.filter((p) => p.id !== except)
+			.map((p) => ({ id: p.id, label: p.name, group: p.area }));
+
 	let adding = $state(false);
+	let movingIn = $state(false);
+	let forwarding = $state<string | null>(null);
 	let addPump = $state('');
 	let preview = $state('');
 	let busy = $state(false);
@@ -53,8 +85,9 @@
 	let editing = $state<{ id: string; what: 'pump' | 'name' | 'remove' | 'signout' } | null>(null);
 	const match = $derived(adding && form?.formKind === 'match' ? form.match : undefined);
 
-	async function openAdd(pumpId = '') {
+	async function openAdd(pumpId = '', moveIn = false) {
 		adding = true;
+		movingIn = moveIn;
 		addPump = pumpId;
 		editing = null;
 		await tick();
@@ -115,15 +148,6 @@
 	}
 </script>
 
-{#snippet pumpOptions(chosen: string)}
-	<option value="" disabled selected={!chosen}>Choose the pump</option>
-	{#each data.pumps as pump (pump.id)}
-		<option value={pump.id} selected={pump.id === chosen}
-			>{pump.pump_code}{manyPlants ? ` (${pump.plant_name})` : ''}</option
-		>
-	{/each}
-{/snippet}
-
 <div class="page">
 	<header class="page-header">
 		<div class="page-header__copy">
@@ -140,6 +164,14 @@
 				onclick={() => openAdd()}
 				data-testid="operator-add">Add operator</button
 			>
+			{#if base !== 'admin'}
+				<button
+					class="button button--secondary"
+					type="button"
+					onclick={() => openAdd('', true)}
+					data-testid="operator-move-in">Operator from another plant? Move them here</button
+				>
+			{/if}
 		</div>
 	</header>
 
@@ -184,8 +216,8 @@
 		<section class="asks" aria-labelledby="requests-heading" data-testid="operator-requests">
 			<h2 id="requests-heading">New operators asking to join ({data.requests.length})</h2>
 			<p class="supporting-text">
-				They opened the operator link and their face is not registered. Choose their pump, or turn
-				it down. Their phone opens the pump by itself.
+				They opened the operator link, their face is not registered, and they chose your plant.
+				Choose their pump, or turn it down. Their phone opens the pump by itself.
 			</p>
 			<ul class="cards">
 				{#each data.requests as ask (ask.id)}
@@ -197,22 +229,25 @@
 							<div>
 								<strong>{ask.name ?? 'No name given'}</strong>
 								<span class="muted">Sent {formatHumanDateTime(ask.created_at)}</span>
-								<span class="muted"
-									>{ask.near.length
-										? `Near ${ask.near.join(', ')}`
-										: ask.located
-											? 'No plant near their phone'
-											: 'Their phone gave no location'}</span
-								>
+								{#if ask.plant_name}<span class="muted" data-testid="operator-request-plant"
+										>Works at {ask.plant_name}</span
+									>{/if}
+								{#if ask.forwarded_from}<span class="muted" data-testid="operator-request-forwarded"
+										>Sent on from {ask.forwarded_from}{ask.forwarded_by_name
+											? ` by ${ask.forwarded_by_name}`
+											: ''}</span
+									>{/if}
 							</div>
 						</div>
 						<form class="edit" method="POST" action="?/approveRequest" use:enhance={sendEdit}>
 							<input type="hidden" name="request" value={ask.id} />
-							<label class="field"
-								><span>Pump</span><select name="pump" required data-testid="operator-request-pump"
-									>{@render pumpOptions('')}</select
-								></label
-							>
+							<SearchPick
+								items={pumpItems(ask.plant_id)}
+								name="pump"
+								legend="Pump"
+								placeholder="Pump or plant"
+								testId="operator-request-pump"
+							/>
 							<div class="row-actions">
 								<button
 									class="button button--primary"
@@ -223,11 +258,40 @@
 									class="button button--ghost"
 									type="button"
 									aria-expanded={rejecting === ask.id}
-									onclick={() => (rejecting = rejecting === ask.id ? null : ask.id)}
-									>Turn down</button
+									onclick={() => {
+										forwarding = null;
+										rejecting = rejecting === ask.id ? null : ask.id;
+									}}>Turn down</button
+								>
+								<button
+									class="button button--ghost"
+									type="button"
+									aria-expanded={forwarding === ask.id}
+									onclick={() => {
+										rejecting = null;
+										forwarding = forwarding === ask.id ? null : ask.id;
+									}}
+									data-testid="operator-request-not-ours">Not our plant</button
 								>
 							</div>
 						</form>
+						{#if forwarding === ask.id}
+							<form class="edit" method="POST" action="?/forwardRequest" use:enhance={sendEdit}>
+								<input type="hidden" name="request" value={ask.id} />
+								<SearchPick
+									items={plantItems(ask.plant_id)}
+									name="plant"
+									legend="The plant they work at"
+									placeholder="Plant name"
+									testId="operator-forward-plant"
+								/>
+								<button
+									class="button button--primary"
+									disabled={busy}
+									data-testid="operator-request-forward">Send to this plant</button
+								>
+							</form>
+						{/if}
 						{#if rejecting === ask.id}
 							<form class="edit" method="POST" action="?/rejectRequest" use:enhance={sendEdit}>
 								<input type="hidden" name="request" value={ask.id} />
@@ -302,7 +366,16 @@
 			aria-labelledby="add-operator-heading"
 			bind:this={addPanel}
 		>
-			<h2 id="add-operator-heading">Add operator</h2>
+			<h2 id="add-operator-heading">
+				{movingIn ? 'Move an operator from another plant' : 'Add operator'}
+			</h2>
+			{#if movingIn}
+				<p class="supporting-text" data-testid="operator-move-in-help">
+					Take their photo and choose your pump. If they are registered at another plant, you see
+					both photos side by side and move them here with one tap. Their phone then opens your
+					pump.
+				</p>
+			{/if}
 			<form
 				method="POST"
 				action="?/add"
@@ -327,11 +400,14 @@
 					</label>
 					<div class="add-side">
 						{#if preview}<p class="supporting-text">Tap the photo to take it again.</p>{/if}
-						<label class="field"
-							><span>Pump</span><select name="pump" bind:value={addPump} required
-								>{@render pumpOptions(addPump)}</select
-							></label
-						>
+						<SearchPick
+							items={pumpItems().filter((p) => ownPumps.has(p.id))}
+							name="pump"
+							legend="Pump"
+							bind:value={addPump}
+							placeholder="Pump or plant"
+							testId="operator-add-pump"
+						/>
 						<label class="field"
 							><span>Name</span><input
 								name="name"
@@ -537,11 +613,14 @@
 					{#if open === 'pump'}
 						<form class="edit" method="POST" action="?/move" use:enhance={sendEdit}>
 							<input type="hidden" name="operator" value={operator.id} />
-							<label class="field"
-								><span>New pump</span><select name="pump" required
-									>{@render pumpOptions(operator.pump_id)}</select
-								></label
-							>
+							<SearchPick
+								items={pumpItems()}
+								name="pump"
+								legend="New pump"
+								value={operator.pump_id}
+								placeholder="Pump or plant"
+								testId="operator-new-pump"
+							/>
 							<button
 								class="button button--primary"
 								disabled={busy}

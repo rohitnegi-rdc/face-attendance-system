@@ -1,9 +1,11 @@
 // Step 4 of "attendance straight from one link" (migration 064): new operators.
-// - A face the link does not know can send a request with its photo. It goes to the plant managers
-//   of the nearest plants by the phone's location (none near, or no location: admins), who choose
-//   the pump. The phone asks with its secret and opens the pump by itself once approved.
+// - A face the link does not know can send a request with its photo and the plant it works at,
+//   picked from a search list (nearest first when the phone gives its location). It goes to that
+//   plant's plant managers only, never to admins (they cannot know who a pump's operator is), who
+//   choose the pump. The phone asks with its secret and opens the pump by itself once approved.
 // - "New person acting as operator": someone in the operator photo of a pump that has registered
-//   operators, who is not one of them. The plant manager registers them or ignores it.
+//   operators, who is not one of them. The plant manager registers them or ignores it (plant
+//   managers only, for the same reason).
 // - Admins switch face sign-in on per Area.
 // Registration is always a person's decision, never automatic for an unknown face.
 import { createHash, randomBytes } from 'node:crypto';
@@ -15,7 +17,7 @@ import {
 	allowed,
 	audit,
 	inTransaction,
-	pumpInScope,
+	pumpInArea,
 	readFace,
 	setPump,
 	NAME,
@@ -33,9 +35,6 @@ import {
 
 // A request nobody answered is closed after this many days; the operator can send a new one.
 export const REQUEST_DAYS = 7;
-// The plants a request goes to: the nearest few within this distance of the phone.
-export const NEAR_PLANTS = 3;
-export const NEAR_KM = 50;
 const UUID_PATTERN = /^[0-9a-f-]{36}$/i;
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
 
@@ -51,32 +50,46 @@ function tooManyRequests(address: string) {
 	return times.length >= 5;
 }
 
-// Plants near a point: a plant's own position, else the newest GPS of its pumps (30 days).
-async function nearestPlants(lat: number, lng: number) {
-	const rows = await query<{ id: string }>(
-		`WITH spots AS (
-		   SELECT pl.id, COALESCE(pl.latitude, g.lat) AS lat, COALESCE(pl.longitude, g.lng) AS lng
-		   FROM plants pl
-		   LEFT JOIN LATERAL (
-		     SELECT avg(last.lat) AS lat, avg(last.lng) AS lng FROM (
-		       SELECT DISTINCT ON (pu.id) loc.lat, loc.lng
-		       FROM pumps pu JOIN pump_locations loc ON loc.pump_id = pu.id
-		       WHERE pu.plant_id = pl.id AND loc.recorded_at > now() - interval '30 days'
-		       ORDER BY pu.id, loc.recorded_at DESC) last) g ON true
-		 )
-		 SELECT id FROM (
-		   SELECT id, 6371 * 2 * asin(sqrt(
-		     power(sin(radians(lat - $1) / 2), 2) +
-		     cos(radians($1)) * cos(radians(lat)) * power(sin(radians(lng - $2) / 2), 2))) AS km
-		   FROM spots WHERE lat IS NOT NULL AND lng IS NOT NULL) d
-		 WHERE km <= $3 ORDER BY km LIMIT $4`,
-		[lat, lng, NEAR_KM, NEAR_PLANTS]
+// Plants a new operator can ask to join: in an Area with face sign-in on, with at least one plant
+// manager to decide. Nearest first when the phone gave its position (the plant's own position,
+// else the newest GPS of its pumps in 30 days), then by name. Positions never leave the server.
+const JOIN_PLANTS = `
+	WITH spots AS (
+	  SELECT pl.id, COALESCE(pl.latitude, g.lat) AS lat, COALESCE(pl.longitude, g.lng) AS lng
+	  FROM plants pl
+	  LEFT JOIN LATERAL (
+	    SELECT avg(last.lat) AS lat, avg(last.lng) AS lng FROM (
+	      SELECT DISTINCT ON (pu.id) loc.lat, loc.lng
+	      FROM pumps pu JOIN pump_locations loc ON loc.pump_id = pu.id
+	      WHERE pu.plant_id = pl.id AND loc.recorded_at > now() - interval '30 days'
+	      ORDER BY pu.id, loc.recorded_at DESC) last) g ON true
+	)
+	SELECT pl.id, pl.name, a.name AS area,
+	       CASE WHEN $1::float8 IS NULL OR s.lat IS NULL THEN NULL ELSE round(6371 * 2 * asin(sqrt(
+	         power(sin(radians(s.lat - $1) / 2), 2) +
+	         cos(radians($1)) * cos(radians(s.lat)) * power(sin(radians(s.lng - $2) / 2), 2))))::int
+	       END AS km
+	FROM plants pl
+	JOIN areas a ON a.id = pl.area_id
+	JOIN spots s ON s.id = pl.id
+	WHERE a.operator_link_enabled
+	  AND EXISTS (SELECT 1 FROM plant_manager_assignments pma
+	              JOIN plant_managers m ON m.id = pma.manager_id
+	              WHERE pma.plant_id = pl.id AND m.disabled_at IS NULL)`;
+
+const validPoint = (lat: number, lng: number) =>
+	Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+
+export async function joinPlants(lat: number | null, lng: number | null) {
+	const located = lat !== null && lng !== null && validPoint(lat, lng);
+	return query<{ id: string; name: string; area: string; km: number | null }>(
+		`${JOIN_PLANTS} ORDER BY km NULLS LAST, pl.name LIMIT 1000`,
+		[located ? lat : null, located ? lng : null]
 	);
-	return rows.map((r) => r.id);
 }
 
 export type RequestAnswer =
-	| { result: 'sent'; secret: string; toAdmins: boolean }
+	| { result: 'sent'; secret: string; plant: string }
 	| { result: 'known' }
 	| { result: 'problem'; message: string }
 	| { result: 'slow_down' };
@@ -92,12 +105,15 @@ export async function createRequest(form: FormData, address: string): Promise<Re
 	const name = typed ? cleanPersonName(typed) : null;
 	const lat = Number(form.get('lat'));
 	const lng = Number(form.get('lng'));
-	const located =
-		form.get('lat') !== null &&
-		Number.isFinite(lat) &&
-		Number.isFinite(lng) &&
-		Math.abs(lat) <= 90 &&
-		Math.abs(lng) <= 180;
+	const located = form.get('lat') !== null && validPoint(lat, lng);
+	const plantId = String(form.get('plant') ?? '');
+	const plant = UUID_PATTERN.test(plantId)
+		? await queryOne<{ id: string; name: string }>(
+				`SELECT q.id, q.name FROM (${JOIN_PLANTS}) q WHERE q.id = $3`,
+				[null, null, plantId]
+			)
+		: null;
+	if (!plant) return { result: 'problem', message: 'Choose your plant.' };
 
 	const face = await readFace(photo, { largest: true });
 	if (face.problem !== undefined) return { result: 'problem', message: face.problem };
@@ -105,7 +121,6 @@ export async function createRequest(form: FormData, address: string): Promise<Re
 	const match = await signInOperator(pool, face.vector);
 	if (match?.clear) return { result: 'known' };
 
-	const near = located ? await nearestPlants(lat, lng) : [];
 	const secret = randomBytes(24).toString('base64url');
 	const client = await pool.connect();
 	try {
@@ -126,7 +141,7 @@ export async function createRequest(form: FormData, address: string): Promise<Re
 				name,
 				located ? lat : null,
 				located ? lng : null,
-				near
+				[plant.id]
 			]
 		);
 		await client.query('COMMIT');
@@ -137,12 +152,12 @@ export async function createRequest(form: FormData, address: string): Promise<Re
 		client.release();
 	}
 	sent.set(address, [...(sent.get(address) ?? []), Date.now()]);
-	logger.info({ plants: near.length }, 'operator registration request sent');
-	return { result: 'sent', secret, toAdmins: near.length === 0 };
+	logger.info({ plant: plant.id }, 'operator registration request sent');
+	return { result: 'sent', secret, plant: plant.name };
 }
 
 export type RequestState =
-	| { result: 'waiting' }
+	| { result: 'waiting'; plant: string | null }
 	| { result: 'rejected'; reason: string | null }
 	| { result: 'closed' }
 	| SignInAnswer;
@@ -162,12 +177,16 @@ export async function requestStatus(
 		operator_id: string | null;
 		reject_reason: string | null;
 		used_at: Date | null;
+		plant: string | null;
 	}>(
-		'SELECT id, status, operator_id, reject_reason, used_at FROM operator_requests WHERE secret_hash = $1',
+		`SELECT r.id, r.status, r.operator_id, r.reject_reason, r.used_at, pl.name AS plant
+		 FROM operator_requests r LEFT JOIN plants pl ON pl.id = r.near_plant_ids[1]
+		 WHERE r.secret_hash = $1`,
 		[hashOf(secret)]
 	);
 	if (!row) return { result: 'closed' };
-	if (row.status === 'pending') return { result: 'waiting' };
+	// The plant deciding now: it changes when a plant manager sends the request on.
+	if (row.status === 'pending') return { result: 'waiting', plant: row.plant };
 	if (row.status === 'rejected') return { result: 'rejected', reason: row.reject_reason };
 	if (row.status !== 'approved' || !row.operator_id || row.used_at) return { result: 'closed' };
 	const used = await pool.query(
@@ -178,6 +197,16 @@ export async function requestStatus(
 	return startOperatorSession(cookies, request, row.operator_id);
 }
 
+// The phone takes its request back (Cancel, or Wrong plant? Change it): nobody sees it any more.
+export async function withdrawRequest(secret: unknown) {
+	if (typeof secret !== 'string' || secret.length < 20 || secret.length > 100) return false;
+	const done = await pool.query(
+		`UPDATE operator_requests SET status = 'expired' WHERE secret_hash = $1 AND status = 'pending'`,
+		[hashOf(secret)]
+	);
+	return Boolean(done.rowCount);
+}
+
 function expireOld() {
 	return pool.query(
 		`UPDATE operator_requests SET status = 'expired'
@@ -186,9 +215,10 @@ function expireOld() {
 	);
 }
 
-// Requests the viewer decides: the nearest plants' managers, and admins for every one.
-const REQUEST_SCOPE = `($1 = 'admin' OR r.near_plant_ids && ARRAY(
-	SELECT mp.plant_id FROM manager_plants mp WHERE mp.manager_id = $2::uuid))`;
+// Requests the viewer decides: the plant managers of the plant the operator chose. Never admins:
+// they cannot know who a pump's operator is. (near_plant_ids holds that one plant.)
+const REQUEST_SCOPE = `($1 = 'plant-manager' AND r.near_plant_ids && ARRAY(
+	SELECT pma.plant_id FROM plant_manager_assignments pma WHERE pma.manager_id = $2::uuid))`;
 
 export async function listRequests(viewer: Viewer) {
 	await expireOld();
@@ -197,13 +227,16 @@ export async function listRequests(viewer: Viewer) {
 		photo: string | null;
 		name: string | null;
 		created_at: Date;
-		located: boolean;
-		near: string[];
+		plant_id: string | null;
+		plant_name: string | null;
+		forwarded_from: string | null;
+		forwarded_by_name: string | null;
 	}>(
-		`SELECT r.id, r.photo, r.name, r.created_at, r.lat IS NOT NULL AS located,
-		        ARRAY(SELECT pl.name FROM unnest(r.near_plant_ids) WITH ORDINALITY n(id, i)
-		              JOIN plants pl ON pl.id = n.id ORDER BY n.i) AS near
+		`SELECT r.id, r.photo, r.name, r.created_at, pl.id AS plant_id, pl.name AS plant_name,
+		        fp.name AS forwarded_from, r.forwarded_by_name
 		 FROM operator_requests r
+		 LEFT JOIN plants pl ON pl.id = r.near_plant_ids[1]
+		 LEFT JOIN plants fp ON fp.id = r.forwarded_from_plant_id
 		 WHERE r.status = 'pending' AND ${REQUEST_SCOPE}
 		 ORDER BY r.created_at DESC LIMIT 50`,
 		[viewer.role, viewer.id]
@@ -248,7 +281,7 @@ export async function listStandins(viewer: Viewer) {
 		     AND p.operator_id IS NULL AND p.status IN ('active', 'pending_review')
 		     AND EXISTS (SELECT 1 FROM operators o WHERE o.pump_id = p.pump_id AND o.status = 'active')
 		     AND NOT EXISTS (SELECT 1 FROM operator_standin_dismissed d WHERE d.person_id = p.id)
-		     AND ${allowed('pl.id')}
+		     AND $1 <> 'admin' AND ${allowed('pl.id')}
 		   ORDER BY p.id, s.submitted_at DESC) q
 		 ORDER BY q.last_at DESC LIMIT 20`,
 		[viewer.role, viewer.id]
@@ -274,7 +307,7 @@ async function approveRequest({ request, locals }: RequestEvent) {
 	const viewer = locals.user!;
 	const form = await request.formData();
 	const id = String(form.get('request') ?? '');
-	const pump = await pumpInScope(viewer, String(form.get('pump') ?? ''));
+	const pump = await pumpInArea(viewer, String(form.get('pump') ?? ''));
 	if (!pump) return refused(400, 'Choose the pump.');
 	if (!UUID_PATTERN.test(id)) return refused(404, 'This request is not open any more.');
 	return inTransaction(async (client) => {
@@ -330,6 +363,51 @@ async function approveRequest({ request, locals }: RequestEvent) {
 	});
 }
 
+// "Not our plant": a plant manager sends the request on to the plant the person works at. The phone
+// keeps waiting and shows the new plant; the operator does nothing.
+async function forwardRequest({ request, locals }: RequestEvent) {
+	const viewer = locals.user!;
+	const form = await request.formData();
+	const id = String(form.get('request') ?? '');
+	const plantId = String(form.get('plant') ?? '');
+	if (!UUID_PATTERN.test(id)) return refused(404, 'This request is not open any more.');
+	const plant = UUID_PATTERN.test(plantId)
+		? await queryOne<{ id: string; name: string }>(
+				`SELECT q.id, q.name FROM (${JOIN_PLANTS}) q WHERE q.id = $3`,
+				[null, null, plantId]
+			)
+		: null;
+	if (!plant) return refused(400, 'Choose the plant they work at.');
+	return inTransaction(async (client) => {
+		const { rows } = await client.query(
+			`SELECT r.id, r.near_plant_ids[1] AS plant_id FROM operator_requests r
+			 WHERE r.id = $3 AND r.status = 'pending' AND ${REQUEST_SCOPE} FOR UPDATE`,
+			[viewer.role, viewer.id, id]
+		);
+		const asked = rows[0];
+		if (!asked) return refused(404, 'This request is not open any more.');
+		if (asked.plant_id === plant.id) return refused(400, 'Choose another plant.');
+		await client.query(
+			`UPDATE operator_requests SET near_plant_ids = ARRAY[$2::uuid], forwarded_from_plant_id = $3,
+			   forwarded_by_name = $4, forwarded_at = now() WHERE id = $1`,
+			[asked.id, plant.id, asked.plant_id, await actorName(viewer)]
+		);
+		await client.query(
+			`INSERT INTO admin_audit_log (admin_id, action, target_type, target_id, details)
+			 VALUES (NULL, 'forward_operator_request', 'operator_request', $1, $2)`,
+			[
+				asked.id,
+				JSON.stringify({
+					from: asked.plant_id,
+					to: plant.id,
+					by: { role: viewer.role, id: viewer.id }
+				})
+			]
+		);
+		return saved(`Sent on to ${plant.name}. Their plant managers choose the pump.`);
+	});
+}
+
 async function rejectRequest({ request, locals }: RequestEvent) {
 	const viewer = locals.user!;
 	const form = await request.formData();
@@ -354,7 +432,7 @@ async function standinInScope(viewer: Viewer, personId: string) {
 	return queryOne<{ id: string; pump_id: string; pump_code: string; name: string | null }>(
 		`SELECT p.id, p.pump_id, pu.pump_code, p.name FROM persons p
 		 JOIN pumps pu ON pu.id = p.pump_id
-		 WHERE p.id = $3 AND p.operator_id IS NULL AND ${allowed('pu.plant_id')}`,
+		 WHERE p.id = $3 AND p.operator_id IS NULL AND $1 <> 'admin' AND ${allowed('pu.plant_id')}`,
 		[viewer.role, viewer.id, personId]
 	);
 }
@@ -461,6 +539,7 @@ async function setLinkAreas({ request, locals }: RequestEvent) {
 
 export const requestActions = {
 	approveRequest,
+	forwardRequest,
 	rejectRequest,
 	registerStandin,
 	ignoreStandin,

@@ -24,8 +24,15 @@ describe('installKind', () => {
 		assert.equal(installKind(IPHONE, false), 'ios');
 		assert.equal(installKind(ANDROID, false), 'menu');
 	});
-	test('a computer is offered nothing', () => {
-		assert.equal(installKind('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', false), 'none');
+	test('Chrome or Edge on a computer gets the menu steps; other computer browsers nothing', () => {
+		const windows =
+			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)';
+		assert.equal(installKind(`${windows} Chrome/131.0 Safari/537.36`, false), 'menu');
+		assert.equal(installKind(`${windows} Chrome/131.0 Safari/537.36 Edg/131.0`, false), 'menu');
+		assert.equal(
+			installKind('Mozilla/5.0 (Windows NT 10.0; rv:133.0) Gecko/20100101 Firefox/133.0', false),
+			'none'
+		);
 	});
 });
 

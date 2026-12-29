@@ -2,6 +2,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { base } from '$app/paths';
 import { listOperators, operatorActions } from '$lib/server/operators';
 import {
+	joinPlants,
 	linkAreas,
 	listRequests,
 	listStandins,
@@ -23,6 +24,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		requests,
 		standins,
 		linkAreas: areas,
+		// Where a request can be sent on to ("Not our plant"), only when there is one to send.
+		joinPlants: requests.length ? await joinPlants(null, null) : [],
 		operatorLink: `${url.origin}${base}/operator`
 	};
 };
