@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.0.9 - 2026-12-29
+- Operator link: Take my photo opens the front camera in the page; the
+  photo and a spinner show at once. An empty plant list says why.
+
 ## v0.0.8 - 2026-12-29
 - Pump screens and the operator link open in English; admins tick Areas
   for Hindi in Settings (migration 066).
